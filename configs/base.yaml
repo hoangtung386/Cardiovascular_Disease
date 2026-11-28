@@ -1,0 +1,43 @@
+# Core benchmark configuration (PEP8 / YAML reproducible spec)
+project:
+  name: cvd-risk-prediction-benchmark
+  random_seed: 42
+
+data:
+  candidate_paths:
+    - dataset/cardio_train.csv
+    - data/cardio_train.csv
+  kaggle_glob: "/kaggle/input/*/cardio_train.csv"
+  delimiter: ";"
+  expected_columns:
+    - id
+    - age
+    - gender
+    - height
+    - weight
+    - ap_hi
+    - ap_lo
+    - cholesterol
+    - gluc
+    - smoke
+    - alco
+    - active
+    - cardio
+  target_col: cardio
+  id_col: id
+
+splits:
+  test_size: 0.15
+  n_folds: 5
+  seeds: [42, 101, 202, 303, 404]
+  cal_fraction_within_train: 0.25
+  manifest_path: results/p0_audit/split_manifest.json
+
+subgroups:
+  age_bins: [0.0, 45.0, 55.0, 120.0]
+  age_labels: ["<45", "45-54", "55+"]
+
+outputs:
+  p0_dir: results/p0_audit
+  figures_p0_dir: figures/p0
+  data_card_path: docs/DATA_CARD.md

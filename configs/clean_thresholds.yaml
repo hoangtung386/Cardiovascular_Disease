@@ -1,0 +1,42 @@
+# Physiological plausibility thresholds for CLEAN variant & sensitivity analysis
+clean_primary:
+  name: CLEAN
+  description: "Strict physiological plausibility filter (pure exclusion, no heuristic repair)"
+  ap_hi_min: 70
+  ap_hi_max: 240
+  ap_lo_min: 40
+  ap_lo_max: 150
+  require_ap_hi_gt_ap_lo: true
+  min_pulse_pressure: 10
+  height_min: 120
+  height_max: 220
+  weight_min: 30.0
+  weight_max: 200.0
+
+sensitivity_variants:
+  - name: CLEAN_WIDE
+    description: "Wider clinical bounds without pulse-pressure floor"
+    ap_hi_min: 60
+    ap_hi_max: 250
+    ap_lo_min: 30
+    ap_lo_max: 160
+    require_ap_hi_gt_ap_lo: true
+    min_pulse_pressure: 1
+    height_min: 100
+    height_max: 230
+    weight_min: 25.0
+    weight_max: 220.0
+
+  - name: CLEAN_REPAIR
+    description: "Conservative typo repair (extra/missing zero, plausible BP swap) then primary bounds"
+    ap_hi_min: 70
+    ap_hi_max: 240
+    ap_lo_min: 40
+    ap_lo_max: 150
+    require_ap_hi_gt_ap_lo: true
+    min_pulse_pressure: 10
+    height_min: 120
+    height_max: 220
+    weight_min: 30.0
+    weight_max: 200.0
+    apply_conservative_repair: true

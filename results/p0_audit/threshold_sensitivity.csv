@@ -1,0 +1,5 @@
+variant,description,rows_kept,rows_removed_vs_raw,pct_removed_vs_raw,cardio_rate_kept,cardio_rate_removed
+RAW,"age->years, drop id, exact non-id deduplication only",69976,0,0.0,0.4998,
+CLEAN,"Strict physiological plausibility filter (pure exclusion, no heuristic repair)",68584,1392,1.99,0.4948,0.7457
+CLEAN_WIDE,Wider clinical bounds without pulse-pressure floor,68620,1356,1.94,0.4948,0.7522
+CLEAN_REPAIR,"Conservative typo repair (extra/missing zero, plausible BP swap) then primary bounds",69810,166,0.24,0.4998,0.4759

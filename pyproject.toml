@@ -1,0 +1,73 @@
+[project]
+name = "cvd-risk-prediction-benchmark"
+version = "0.1.0"
+description = "Leakage-free benchmarking, calibration, and conformal prediction for cardiovascular disease risk."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy==2.5.5",
+    "pandas==2.3.3",
+    "scikit-learn==1.9.1",
+    "scipy==1.18.1",
+    "pyyaml==6.0.4",
+    "lightgbm==4.7.0",
+    "xgboost==3.4.1",
+    "catboost==1.2.10",
+    "optuna==5.1.0",
+    "mapie==1.6.0",
+    "shap==0.54.1",
+    "matplotlib==3.11.2",
+    "seaborn==0.13.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors (PEP8)
+    "W",    # pycodestyle warnings (PEP8)
+    "F",    # pyflakes (unused imports, variables)
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "N",    # pep8-naming
+    "SIM",  # flake8-simplify
+    "ARG",  # flake8-unused-arguments
+    "RUF",  # Ruff-specific rules
+    "ICN",  # flake8-import-conventions
+    "PD",   # pandas-vet
+    "PERF", # perflint
+    "TRY",  # tryceratops
+    "TC",   # flake8-type-checking
+    "PT",   # flake8-pytest-style
+]
+ignore = [
+    "N803",   # Allow standard ML matrix argument names (X, X_train)
+    "N806",   # Allow standard ML matrix variable names (X, X_cal)
+    "TRY003", # Allow descriptive inline exception messages
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra -q"
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+ignore_missing_imports = true

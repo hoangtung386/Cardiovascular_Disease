@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Raw / large data & reference PDFs (never commit raw data per AGENTS.md)
+data/**/*.csv
+data/**/*.parquet
+data/**/*.zip
+!data/download.sh
+
+# ML / Experiment artifacts
+catboost_info/
+*.joblib
+*.pkl
+*.cbm
+*.sqlite3
+*.db
+
+# Testing / Coverage
+.coverage
+.coverage.*
+htmlcov/
+
+# Secrets / Credentials
+.env
+.env.*
+kaggle.json
+
+# OS / IDE
+.DS_Store
+.ipynb_checkpoints/
+.vscode/
+.idea/
+*.swp
+*~
