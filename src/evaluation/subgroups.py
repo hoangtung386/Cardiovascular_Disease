@@ -13,7 +13,7 @@ from src.core.types import (
     ensure_binary_labels,
     to_positive_probs,
 )
-from src.evaluation.metrics import compute_classification_metrics
+from src.evaluation.classification import compute_classification_metrics
 from src.features.engineering import compute_bp_stage
 
 if TYPE_CHECKING:
