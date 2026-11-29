@@ -4,8 +4,15 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from src.core.config import load_benchmark_config
-from src.data.variants import CleanThresholds, compute_anomaly_breakdown
+from src.data.audit import compute_anomaly_breakdown
+from src.data.variants import (
+    CleanThresholds,
+    get_clean_mask,
+    resolve_quantile_bounds,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -63,6 +70,45 @@ def test_benchmark_config_loads_cleanly() -> None:
     """Verify unified BenchmarkConfig parses and validates all YAML files."""
     cfg = load_benchmark_config("configs")
     assert cfg.base.splits.n_folds == 5
-    assert cfg.base.splits.cal_fraction_within_train == 0.25
+    assert cfg.base.splits.cal_fraction_within_train == 0.2
+    assert cfg.base.splits.conf_fraction_within_train == 0.25
     assert len(cfg.models.enabled_model_names()) == 7
+    assert "soft_vote_3" in cfg.models.enabled_ensemble_names()
     assert cfg.conformal.coverage_targets == (0.9, 0.95)
+    assert cfg.conformal.mondrian_min_group_size == 50
+    assert cfg.base.outputs.paper_dir.name == "paper"
+
+
+def test_quantile_bounds_are_consistent_across_splits(
+    raw_dedup_df: pd.DataFrame,
+) -> None:
+    """Bounds resolved once on RAW must give identical keep decisions in dev/test."""
+    spec = CleanThresholds(
+        name="Q",
+        mode="quantile",
+        quantiles=(("ap_hi", 0.025, 0.975), ("ap_lo", 0.025, 0.975)),
+    )
+    bounds = resolve_quantile_bounds(raw_dedup_df, spec)
+    dev = raw_dedup_df.iloc[:30_000]
+    test = raw_dedup_df.iloc[30_000:]
+
+    dev_mask = get_clean_mask(dev, spec, quantile_bounds=bounds)
+    test_mask = get_clean_mask(test, spec, quantile_bounds=bounds)
+    combined = dev_mask.sum() + test_mask.sum()
+
+    assert combined == int(
+        get_clean_mask(raw_dedup_df, spec, quantile_bounds=bounds).sum()
+    )
+
+
+def test_quantile_mode_requires_precomputed_bounds(
+    raw_dedup_df: pd.DataFrame,
+) -> None:
+    """Silently recomputing quantiles on a split would be leakage; fail fast instead."""
+    spec = CleanThresholds(
+        name="Q",
+        mode="quantile",
+        quantiles=(("ap_hi", 0.025, 0.975),),
+    )
+    with pytest.raises(ValueError, match="quantile_bounds"):
+        get_clean_mask(raw_dedup_df.iloc[:100], spec)

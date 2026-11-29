@@ -5,12 +5,16 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from src.core.config import load_benchmark_config
+from src.core.constants import FEATURE_SET_COLUMNS, MONOTONIC_CONSTRAINTS
 from src.models.registry import (
+    SoftVotingEnsemble,
+    build_ensemble_pipeline,
     build_estimator,
     build_model_pipeline,
     build_monotonic_gbdt,
     fit_and_predict_timed,
-    transformed_feature_names,
+    monotonic_constraints_for,
 )
 from src.models.tuning import tune_model
 
@@ -44,34 +48,18 @@ def _synthetic_cohort(n: int = 120, seed: int = 7) -> pd.DataFrame:
 
 
 def test_monotonic_gbdt_assigns_expected_constraints() -> None:
-    """Ensure C3-A monotone_constraints vector maps +1/-1 to exact feature indices."""
+    """Ensure C3-A monotone_constraints align with the feature-set column order."""
     df = _synthetic_cohort(60)
-    increasing = [
-        "ap_hi",
-        "ap_lo",
-        "age_years",
-        "cholesterol",
-        "gluc",
-        "bmi",
-        "map_bp",
-        "pulse_pressure",
-    ]
-    decreasing = ["active"]
+    feat_names = list(FEATURE_SET_COLUMNS["engineered"])
+    constraints_expected = monotonic_constraints_for("engineered")
 
-    feat_names = transformed_feature_names("engineered", df, model_family="tree")
-    pipe = build_monotonic_gbdt(
-        feat_names,
-        increasing=increasing,
-        decreasing=decreasing,
-        feature_set="engineered",
-        seed=42,
-    )
+    pipe = build_monotonic_gbdt("engineered", seed=42)
     constraints = pipe.named_steps["clf"].get_params()["monotone_constraints"]
     assert len(constraints) == len(feat_names)
-    for name in increasing:
+    assert tuple(constraints) == constraints_expected
+    for name in ("ap_hi", "ap_lo", "age_years", "bmi"):
         assert constraints[feat_names.index(name)] == 1, f"{name} must be +1"
-    for name in decreasing:
-        assert constraints[feat_names.index(name)] == -1, f"{name} must be -1"
+    assert constraints[feat_names.index("active")] == -1
 
     probs, tr_t, inf_t = fit_and_predict_timed(
         pipe, df.iloc[:45], df["cardio"].iloc[:45], df.iloc[45:]
@@ -80,6 +68,36 @@ def test_monotonic_gbdt_assigns_expected_constraints() -> None:
     assert np.all((probs >= 0.0) & (probs <= 1.0))
     assert tr_t >= 0.0
     assert inf_t >= 0.0
+
+
+def test_monotonic_config_matches_default_table() -> None:
+    """The YAML C3 source of truth must match the in-code monotonic table."""
+    cfg = load_benchmark_config("configs")
+    expected = {
+        **{column: 0 for column in FEATURE_SET_COLUMNS["engineered"]},
+        **{column: 1 for column in cfg.c3.monotonic_constraints.increasing},
+        **{column: -1 for column in cfg.c3.monotonic_constraints.decreasing},
+    }
+    assert expected == MONOTONIC_CONSTRAINTS["engineered"]
+
+
+def test_soft_voting_ensemble_averages_member_probabilities() -> None:
+    """Ensemble probabilities equal the weighted mean of fitted members."""
+    df = _synthetic_cohort(180, seed=13)
+    train, valid = df.iloc[:140], df.iloc[140:]
+    members = ["logistic_regression", "extra_trees"]
+    ensemble = build_ensemble_pipeline(members, "raw_only", seed=42)
+    assert isinstance(ensemble, SoftVotingEnsemble)
+    ensemble.fit(train, train["cardio"].to_numpy())
+    ensemble_probs = ensemble.predict_proba(valid)[:, 1]
+
+    manual = np.zeros(len(valid), dtype=np.float64)
+    for name in members:
+        pipe = build_model_pipeline(name, "raw_only", seed=42)
+        pipe.fit(train, train["cardio"].to_numpy())
+        manual += pipe.predict_proba(valid)[:, 1]
+    manual /= len(members)
+    assert np.allclose(ensemble_probs, manual, atol=1e-10)
 
 
 def test_tune_model_is_deterministic_and_params_are_applicable() -> None:

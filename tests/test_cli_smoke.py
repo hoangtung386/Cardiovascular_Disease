@@ -82,6 +82,7 @@ def _write_temp_config_dir(tmp_path: Path) -> Path:
                 f"  figures_p0_dir: {fig_dir / 'p0'}",
                 f"  data_card_path: {docs_dir / 'DATA_CARD.md'}",
                 f"  model_card_path: {docs_dir / 'MODEL_CARD.md'}",
+                f"  paper_dir: {tmp_path / 'paper'}",
             ]
         ),
         encoding="utf-8",
@@ -177,7 +178,19 @@ def test_cli_p0_to_p8_end_to_end_smoke(tmp_path: Path) -> None:
         )
         == 0
     )
-    assert main(["p8", "--config-dir", str(cfg_dir), "--data-path", str(csv_path)]) == 0
+    assert (
+        main(
+            [
+                "p8",
+                "--config-dir",
+                str(cfg_dir),
+                "--data-path",
+                str(csv_path),
+                "--confirm-holdout",
+            ]
+        )
+        == 0
+    )
 
     p0_audit = json.loads(
         (tmp_path / "results" / "p0_audit" / "audit_summary.json").read_text(

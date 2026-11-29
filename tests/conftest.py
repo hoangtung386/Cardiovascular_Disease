@@ -15,8 +15,18 @@ if TYPE_CHECKING:
 
 @pytest.fixture(scope="session")
 def raw_original_df() -> pd.DataFrame:
-    """Load the original 70k dataset once per test session."""
-    return load_raw_dataset()
+    """Load the original 70k dataset once per test session.
+
+    Data-dependent tests are skipped on CI or fresh clones where the Kaggle CSV has
+    not been downloaded; run ``bash data/download.sh`` to enable them locally.
+    """
+    try:
+        return load_raw_dataset()
+    except FileNotFoundError:
+        pytest.skip(
+            "cardio_train.csv not found; run `bash data/download.sh` to enable "
+            "data-dependent tests."
+        )
 
 
 @pytest.fixture(scope="session")
