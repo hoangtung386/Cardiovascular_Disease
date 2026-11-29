@@ -4,7 +4,7 @@ RUFF ?= .venv/bin/ruff
 MYPY ?= .venv/bin/mypy
 export PYTHONHASHSEED ?= 42
 
-.PHONY: setup lint format typecheck test p0 p1 p2 p3 p4 p5 p6 p7 p8 all clean
+.PHONY: setup lint format typecheck test test-full p0 p1 p2 p3 p4 p5 p6 p7 p8 manifest verify paper all clean
 
 setup:
 	uv sync --frozen --all-groups
@@ -22,6 +22,18 @@ typecheck:
 
 test:
 	$(PYTEST) tests/ -v
+
+test-full:
+	$(PYTEST) tests/ -v
+
+manifest:
+	$(PYTHON) -m src.cli manifest
+
+verify:
+	$(PYTHON) -m src.cli verify-results
+
+# Explicit one-shot paper build: consumes the locked holdout, then verifies hashes.
+paper: p8 manifest verify
 
 p0:
 	$(PYTHON) -m src.cli p0
@@ -48,10 +60,12 @@ p7:
 	$(PYTHON) -m src.cli p7
 
 p8:
-	$(PYTHON) -m src.cli p8
+	$(PYTHON) -m src.cli p8 --confirm-holdout
 
-all: lint typecheck test p0 p1 p2 p3 p4 p5 p6 p7 p8
-	@echo "Reproducible pipeline P0-P8 completed."
+# P8 touches the one-shot locked test set, so `all` stops at P7.
+all: lint typecheck test p0 p1 p2 p3 p4 p5 p6 p7
+	@echo "Pipeline P0-P7 completed. Run 'make p8' to consume the locked holdout once."
+	@echo "After P8, run 'make manifest' and 'make verify'."
 
 clean:
 	rm -rf .pytest_cache .mypy_cache .ruff_cache
