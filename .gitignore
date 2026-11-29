@@ -13,10 +13,13 @@ venv/
 .ruff_cache/
 
 # Raw / large data & reference PDFs (never commit raw data per AGENTS.md)
+dataset/
+data/*.csv
 data/**/*.csv
 data/**/*.parquet
 data/**/*.zip
 !data/download.sh
+references/*.pdf
 
 # ML / Experiment artifacts
 catboost_info/
