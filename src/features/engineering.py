@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -11,56 +11,20 @@ from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-RAW_FEATURE_COLUMNS: tuple[str, ...] = (
-    "age_years",
-    "gender",
-    "height",
-    "weight",
-    "ap_hi",
-    "ap_lo",
-    "cholesterol",
-    "gluc",
-    "smoke",
-    "alco",
-    "active",
+from src.core.constants import (
+    BINARY_COLUMNS,
+    CATEGORICAL_ENGINEERED_COLUMNS,
+    CATEGORICAL_LEVELS,
+    CATEGORICAL_RAW_COLUMNS,
+    CONTINUOUS_ENGINEERED_COLUMNS,
+    CONTINUOUS_RAW_COLUMNS,
+    DAYS_PER_YEAR,
+    ENGINEERED_FEATURE_COLUMNS,
+    RAW_FEATURE_COLUMNS,
 )
 
-ENGINEERED_EXTRA_COLUMNS: tuple[str, ...] = (
-    "bmi",
-    "map_bp",
-    "pulse_pressure",
-    "bp_ratio",
-    "bp_stage",
-    "metabolic_load",
-)
-
-ENGINEERED_FEATURE_COLUMNS: tuple[str, ...] = (
-    *RAW_FEATURE_COLUMNS,
-    *ENGINEERED_EXTRA_COLUMNS,
-)
-
-CONTINUOUS_RAW_COLUMNS: tuple[str, ...] = (
-    "age_years",
-    "height",
-    "weight",
-    "ap_hi",
-    "ap_lo",
-)
-
-CONTINUOUS_ENGINEERED_COLUMNS: tuple[str, ...] = (
-    *CONTINUOUS_RAW_COLUMNS,
-    "bmi",
-    "map_bp",
-    "pulse_pressure",
-    "bp_ratio",
-    "metabolic_load",
-)
-
-CATEGORICAL_RAW_COLUMNS: tuple[str, ...] = ("gender", "cholesterol", "gluc")
-CATEGORICAL_ENGINEERED_COLUMNS: tuple[str, ...] = (*CATEGORICAL_RAW_COLUMNS, "bp_stage")
-BINARY_COLUMNS: tuple[str, ...] = ("smoke", "alco", "active")
-
-FeatureSetType = Literal["raw_only", "engineered"]
+if TYPE_CHECKING:
+    from src.core.types import FeatureSetType, ModelFamily
 
 
 def compute_bp_stage(ap_hi: pd.Series, ap_lo: pd.Series) -> pd.Series:
@@ -95,7 +59,7 @@ class ClinicalFeatureEngineer(BaseEstimator, TransformerMixin):
         """Select raw features and optionally append row-wise clinical features."""
         df = X.copy()
         if "age_years" not in df.columns and "age" in df.columns:
-            df["age_years"] = df["age"] / 365.25
+            df["age_years"] = df["age"] / DAYS_PER_YEAR
 
         if self.feature_set == "raw_only":
             return df.loc[:, list(RAW_FEATURE_COLUMNS)].copy()
@@ -113,14 +77,39 @@ class ClinicalFeatureEngineer(BaseEstimator, TransformerMixin):
 
         raise ValueError(f"Unsupported feature_set={self.feature_set!r}")
 
+    def get_feature_names_out(self, input_features: object = None) -> np.ndarray:
+        """Return output feature names for sklearn Pipeline compatibility."""
+        del input_features
+        cols = (
+            ENGINEERED_FEATURE_COLUMNS
+            if self.feature_set == "engineered"
+            else RAW_FEATURE_COLUMNS
+        )
+        return np.asarray(cols, dtype=object)
+
 
 def build_preprocessing_pipeline(
     feature_set: FeatureSetType = "engineered",
     *,
-    scale_numeric: bool = True,
-    one_hot_categorical: bool = True,
+    model_family: ModelFamily = "linear",
+    scale_numeric: bool | None = None,
+    one_hot_categorical: bool | None = None,
 ) -> Pipeline:
-    """Build a fold-safe sklearn Pipeline with row-wise features and column scaling."""
+    """Build a fold-safe sklearn Pipeline tailored to linear or tree models.
+
+    ``model_family="linear"`` scales continuous columns and one-hot encodes
+    categoricals with fixed clinical category levels (zero unknown-category
+    warnings). ``model_family="tree"`` passes all continuous and ordinal columns
+    through unchanged so column names (``cholesterol``, ``gluc``, ``bp_stage``)
+    remain aligned 1-to-1 with monotonic GBDT constraints and SHAP attribution.
+    """
+    use_scaling = (model_family == "linear") if scale_numeric is None else scale_numeric
+    use_ohe = (
+        (model_family == "linear")
+        if one_hot_categorical is None
+        else one_hot_categorical
+    )
+
     engineer = ClinicalFeatureEngineer(feature_set=feature_set)
 
     continuous_cols = (
@@ -135,17 +124,20 @@ def build_preprocessing_pipeline(
     )
 
     transformers: list[tuple[str, object, list[str]]] = []
-    if scale_numeric:
+    if use_scaling:
         transformers.append(("num", StandardScaler(), continuous_cols))
     else:
         transformers.append(("num", "passthrough", continuous_cols))
 
-    if one_hot_categorical:
+    if use_ohe:
+        categories = [list(CATEGORICAL_LEVELS[col]) for col in categorical_cols]
         transformers.append(
             (
                 "cat",
                 OneHotEncoder(
-                    drop="if_binary", handle_unknown="ignore", sparse_output=False
+                    categories=categories,
+                    handle_unknown="ignore",
+                    sparse_output=False,
                 ),
                 categorical_cols,
             )
@@ -161,41 +153,3 @@ def build_preprocessing_pipeline(
         verbose_feature_names_out=False,
     )
     return Pipeline(steps=[("engineer", engineer), ("preprocess", preprocessor)])
-
-
-def assign_subgroup_labels(
-    df: pd.DataFrame,
-    *,
-    age_bins: tuple[float, ...] = (0.0, 45.0, 55.0, 120.0),
-    age_labels: tuple[str, ...] = ("<45", "45-54", "55+"),
-) -> pd.DataFrame:
-    """Derive subgroup metadata columns (sex, age_band, bp_group) for evaluation."""
-    working = df.copy()
-    if "age_years" not in working.columns:
-        working["age_years"] = working["age"] / 365.25
-
-    bp_stage = compute_bp_stage(working["ap_hi"], working["ap_lo"])
-    bp_group = np.where(
-        bp_stage <= 1,
-        "Normotensive/Elevated",
-        np.where(bp_stage == 2, "Stage1", "Stage2+"),
-    )
-    age_band = pd.cut(
-        working["age_years"],
-        bins=list(age_bins),
-        labels=list(age_labels),
-        right=False,
-    ).astype(str)
-
-    return pd.DataFrame(
-        {
-            "sex": (
-                working["gender"]
-                .map({1: "gender_1_F", 2: "gender_2_M"})
-                .fillna("unknown")
-            ),
-            "age_band": age_band,
-            "bp_group": bp_group,
-        },
-        index=working.index,
-    )

@@ -12,21 +12,8 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedKFold, StratifiedShuffleSplit
 
-from src.utils.io import save_json_with_provenance
-
-RAW_HASH_COLUMNS: tuple[str, ...] = (
-    "age",
-    "gender",
-    "height",
-    "weight",
-    "ap_hi",
-    "ap_lo",
-    "cholesterol",
-    "gluc",
-    "smoke",
-    "alco",
-    "active",
-)
+from src.core.constants import ID_COL, RAW_HASH_COLUMNS, TARGET_COL
+from src.core.io import save_json_with_provenance
 
 
 @dataclass(frozen=True)
@@ -58,21 +45,25 @@ def _build_group_strata(
     df: pd.DataFrame,
     groups: pd.Series,
 ) -> tuple[pd.DataFrame, np.ndarray]:
-    """Aggregate rows by feature hash so sklearn splits groups in O(N) time."""
+    """Aggregate rows by feature hash so sklearn splits groups in O(N) time.
+
+    Conflicting-label groups (mean == 0.5) are rounded deterministically via
+    banker's rounding (round-to-even -> 0) so stratification stays stable.
+    """
     group_frame = pd.DataFrame(
         {
             "group_hash": groups.to_numpy(dtype=np.uint64),
-            "cardio": df["cardio"].to_numpy(dtype=np.int64),
+            TARGET_COL: df[TARGET_COL].to_numpy(dtype=np.int64),
         }
     )
     agg = (
-        group_frame.groupby("group_hash", sort=False)["cardio"]
+        group_frame.groupby("group_hash", sort=False)[TARGET_COL]
         .mean()
         .round()
         .astype(np.int64)
         .reset_index()
     )
-    strata = agg["cardio"].to_numpy(dtype=np.int64)
+    strata = agg[TARGET_COL].to_numpy(dtype=np.int64)
     return agg, strata
 
 
@@ -105,8 +96,8 @@ def create_locked_holdout_split(
     best_test_idx = np.flatnonzero(is_test)
     best_dev_idx = np.flatnonzero(~is_test)
 
-    dev_ids = tuple(int(v) for v in df_raw.iloc[best_dev_idx]["id"].tolist())
-    test_ids = tuple(int(v) for v in df_raw.iloc[best_test_idx]["id"].tolist())
+    dev_ids = tuple(int(v) for v in df_raw.iloc[best_dev_idx][ID_COL].tolist())
+    test_ids = tuple(int(v) for v in df_raw.iloc[best_test_idx][ID_COL].tolist())
 
     dev_hashes = sorted(int(v) for v in groups.iloc[best_dev_idx].unique())
     test_hashes = sorted(int(v) for v in groups.iloc[best_test_idx].unique())
@@ -141,8 +132,10 @@ def create_locked_holdout_split(
                 "actual_test_fraction": manifest.test_size,
                 "n_dev": len(manifest.dev_ids),
                 "n_test": len(manifest.test_ids),
-                "dev_target_rate": float(df_raw.iloc[best_dev_idx]["cardio"].mean()),
-                "test_target_rate": float(df_raw.iloc[best_test_idx]["cardio"].mean()),
+                "dev_target_rate": float(df_raw.iloc[best_dev_idx][TARGET_COL].mean()),
+                "test_target_rate": float(
+                    df_raw.iloc[best_test_idx][TARGET_COL].mean()
+                ),
                 "dev_feature_hashes_sha256": manifest.dev_feature_hashes_sha256,
                 "test_feature_hashes_sha256": manifest.test_feature_hashes_sha256,
                 "dev_ids": list(manifest.dev_ids),
@@ -174,12 +167,72 @@ def apply_holdout_split(
     df_variant: pd.DataFrame,
     manifest: SplitManifest,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Slice any dataset variant cleanly into (dev_df, test_df) using locked IDs."""
+    """Slice any dataset variant cleanly into ``(dev_df, test_df)`` using locked IDs."""
     dev_id_set = set(manifest.dev_ids)
     test_id_set = set(manifest.test_ids)
-    dev_df = df_variant[df_variant["id"].isin(dev_id_set)].reset_index(drop=True)
-    test_df = df_variant[df_variant["id"].isin(test_id_set)].reset_index(drop=True)
+    dev_df = df_variant[df_variant[ID_COL].isin(dev_id_set)].reset_index(drop=True)
+    test_df = df_variant[df_variant[ID_COL].isin(test_id_set)].reset_index(drop=True)
+
+    if len(dev_df) + len(test_df) != len(df_variant):
+        n_missing = len(df_variant) - (len(dev_df) + len(test_df))
+        raise ValueError(
+            f"Holdout manifest does not cover {n_missing} rows in df_variant."
+        )
     return dev_df, test_df
+
+
+def split_train_calibration_grouped(
+    df_train: pd.DataFrame,
+    *,
+    cal_fraction: float = 0.25,
+    seed: int = 42,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Split a training fold into ``(fit_df, cal_df)`` grouped by 11-feature hash."""
+    if not 0.05 <= cal_fraction <= 0.5:
+        raise ValueError(f"cal_fraction must be in [0.05, 0.5], got {cal_fraction}")
+
+    groups = compute_feature_hashes(df_train)
+    agg, strata = _build_group_strata(df_train, groups)
+
+    splitter = StratifiedShuffleSplit(
+        n_splits=1, test_size=cal_fraction, random_state=seed
+    )
+    _, cal_grp_idx = next(splitter.split(agg, strata))
+    cal_hash_set = set(agg["group_hash"].iloc[cal_grp_idx].tolist())
+    is_cal = groups.isin(cal_hash_set).to_numpy()
+
+    fit_df = df_train.loc[~is_cal].reset_index(drop=True)
+    cal_df = df_train.loc[is_cal].reset_index(drop=True)
+
+    fit_hashes = set(compute_feature_hashes(fit_df))
+    cal_hashes = set(compute_feature_hashes(cal_df))
+    if fit_hashes & cal_hashes:
+        raise AssertionError("Leakage detected between train_fit and calibration!")
+    if len(fit_df) + len(cal_df) != len(df_train):
+        raise AssertionError("Row count mismatch in split_train_calibration_grouped!")
+    return fit_df, cal_df
+
+
+def generate_grouped_cv_folds(
+    df_train: pd.DataFrame,
+    *,
+    n_splits: int = 5,
+    seed: int = 42,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Return single-seed ``(train_idx, val_idx)`` folds grouped by 11-feature hash."""
+    groups = compute_feature_hashes(df_train)
+    agg, strata = _build_group_strata(df_train, groups)
+    group_hashes = agg["group_hash"].to_numpy(dtype=np.uint64)
+
+    splitter = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=seed)
+    folds: list[tuple[np.ndarray, np.ndarray]] = []
+    for _, val_grp_idx in splitter.split(agg, strata):
+        val_hash_set = set(group_hashes[val_grp_idx].tolist())
+        is_val = groups.isin(val_hash_set).to_numpy()
+        val_idx = np.flatnonzero(is_val)
+        train_idx = np.flatnonzero(~is_val)
+        folds.append((train_idx, val_idx))
+    return folds
 
 
 def generate_repeated_cv_splits(
@@ -188,18 +241,11 @@ def generate_repeated_cv_splits(
     n_folds: int = 5,
     seeds: tuple[int, ...] = (42, 101, 202, 303, 404),
 ) -> list[tuple[int, int, np.ndarray, np.ndarray]]:
-    """Yield (seed, fold_idx, train_idx, val_idx) grouped by 11-feature hash."""
-    groups = compute_feature_hashes(df_dev)
-    agg, strata = _build_group_strata(df_dev, groups)
-    group_hashes = agg["group_hash"].to_numpy(dtype=np.uint64)
-
+    """Yield ``(seed, fold_idx, train_idx, val_idx)`` grouped by 11-feature hash."""
     folds: list[tuple[int, int, np.ndarray, np.ndarray]] = []
     for seed in seeds:
-        splitter = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=seed)
-        for fold_idx, (_, val_grp_idx) in enumerate(splitter.split(agg, strata)):
-            val_hash_set = set(group_hashes[val_grp_idx].tolist())
-            is_val = groups.isin(val_hash_set).to_numpy()
-            val_idx = np.flatnonzero(is_val)
-            train_idx = np.flatnonzero(~is_val)
+        for fold_idx, (train_idx, val_idx) in enumerate(
+            generate_grouped_cv_folds(df_dev, n_splits=n_folds, seed=seed)
+        ):
             folds.append((seed, fold_idx, train_idx, val_idx))
     return folds

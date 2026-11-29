@@ -1,17 +1,15 @@
-"""Feature engineering and fold-safe sklearn preprocessing pipelines."""
+"""Row-wise clinical feature engineering and fold-safe sklearn preprocessing."""
+
+from __future__ import annotations
 
 from src.features.engineering import (
-    ENGINEERED_FEATURE_COLUMNS,
-    RAW_FEATURE_COLUMNS,
     ClinicalFeatureEngineer,
-    assign_subgroup_labels,
     build_preprocessing_pipeline,
+    compute_bp_stage,
 )
 
 __all__ = [
-    "ENGINEERED_FEATURE_COLUMNS",
-    "RAW_FEATURE_COLUMNS",
     "ClinicalFeatureEngineer",
-    "assign_subgroup_labels",
     "build_preprocessing_pipeline",
+    "compute_bp_stage",
 ]
