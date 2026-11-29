@@ -1,15 +1,16 @@
 {
   "provenance": {
-    "timestamp_utc": "2026-11-29T09:01:12.036848+00:00",
-    "git_hash": "878df7f",
-    "git_dirty": true,
+    "timestamp_utc": "2026-11-29T16:04:11.829849+00:00",
+    "git_hash": "8dbcb8a",
+    "git_dirty": false,
     "seed": 42,
-    "config_hash": "2aa3af7349eb"
+    "config_hash": "8dd7846e2e0e"
   },
   "anomaly_summary": {
     "n_rows_original": 70000,
     "n_cols_original": 13,
     "n_nulls_original": 0,
+    "hypotension_rate_raw": 0.0068,
     "target_balance": {
       "n_negative": 35021,
       "n_positive": 34979,
@@ -82,8 +83,30 @@
     "alco": -0.0086,
     "gender": 0.0071
   },
+  "quantile_bounds": {
+    "CLEAN_QUANTILE_P4": {
+      "ap_hi": [
+        100.0,
+        170.0
+      ],
+      "ap_lo": [
+        60.0,
+        100.0
+      ],
+      "height": [
+        147.0,
+        184.0
+      ],
+      "weight": [
+        48.0,
+        117.0
+      ]
+    }
+  },
   "figures": [
     "figures/p0/p0_bp_anomalies_and_clean_scatter.png",
-    "figures/p0/p0_prevalence_by_subgroup.png"
+    "figures/p0/p0_prevalence_by_subgroup.png",
+    "figures/p0/p0_bp_stage_prevalence.png",
+    "figures/p0/p0_bp_outlier_distribution.png"
   ]
 }

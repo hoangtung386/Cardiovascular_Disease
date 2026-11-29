@@ -1,5 +1,7 @@
-variant,description,rows_kept,rows_removed_vs_raw,pct_removed_vs_raw,cardio_rate_kept,cardio_rate_removed
-RAW,"age->years, drop id, exact non-id deduplication only",69976,0,0.0,0.4998,
-CLEAN,"Strict physiological plausibility filter (pure exclusion, no heuristic repair)",68584,1392,1.99,0.4948,0.7457
-CLEAN_WIDE,Wider clinical bounds without pulse-pressure floor,68620,1356,1.94,0.4948,0.7522
-CLEAN_REPAIR,"Conservative typo repair (extra/missing zero, plausible BP swap) then primary bounds",69810,166,0.24,0.4998,0.4759
+variant,description,rows_kept,rows_removed_vs_raw,pct_removed_vs_raw,cardio_rate_kept,cardio_rate_removed,hypotension_rate_kept,target_balance_delta_pp
+RAW,"age->years, drop id, exact non-id deduplication only",69976,0,0.0,0.4998,,0.0068,0.0
+CLEAN,"Strict physiological plausibility filter (pure exclusion, no heuristic repair)",68584,1392,1.99,0.4948,0.7457,0.0025,-0.5
+CLEAN_WIDE,Wider clinical bounds without pulse-pressure floor,68620,1356,1.94,0.4948,0.7522,0.0026,-0.5
+CLEAN_REPAIR,"Conservative typo repair (extra/missing zero, plausible BP swap) then primary bounds",69810,166,0.24,0.4998,0.4759,0.0025,0.01
+CLEAN_STRICT_AHA,AHA stage-1-ish strict SBP 90-180 / DBP 60-120 robustness check,68119,1857,2.65,0.4938,0.72,0.0,-0.6
+CLEAN_QUANTILE_P4,"Quantile bounds (2.5/97.5 BP, 1/99 anthropometrics) computed once on RAW",63962,6014,8.59,0.4923,0.5796,0.0,-0.75
