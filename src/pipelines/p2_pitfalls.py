@@ -1,13 +1,14 @@
-"""Phase P2 pipeline: Pitfall audit quantifying metric inflation from leakage."""
+"""Phase P2 pipeline: factorial audit of metric inflation from common pitfalls."""
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
 import pandas as pd
-from sklearn.model_selection import StratifiedKFold
+from sklearn.linear_model import LogisticRegression
 from sklearn.preprocessing import StandardScaler
 
 from src.core.config import load_benchmark_config
@@ -19,6 +20,7 @@ from src.core.types import to_positive_probs
 from src.data.loader import load_raw_dataset
 from src.data.splitter import (
     apply_holdout_split,
+    compute_feature_hashes,
     generate_grouped_cv_folds,
     load_split_manifest,
 )
@@ -26,70 +28,26 @@ from src.data.variants import apply_raw_variant, build_variant_dataframe
 from src.evaluation.metrics import compute_classification_metrics
 from src.features.engineering import ClinicalFeatureEngineer
 from src.models.registry import build_estimator, build_model_pipeline
+from src.pipelines.common import variant_threshold_map
+from src.pipelines.p2_helpers import (
+    ARMS,
+    eval_matrix_folds,
+    eval_pipeline_folds,
+    naive_oversample,
+    row_level_folds,
+    smote_like,
+    summarize_pitfalls,
+)
 from src.reporting.plots import plot_p2_pitfall_inflation
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
     from src.core.config import BenchmarkConfig
 
 logger = get_logger(__name__)
 
-
-def _naive_oversample_minority(
-    X: np.ndarray, y: np.ndarray, seed: int
-) -> tuple[np.ndarray, np.ndarray]:
-    """Simple random minority oversampling (SMOTE-like pre-split pitfall)."""
-    rng = np.random.default_rng(seed)
-    counts = np.bincount(y)
-    minority_cls = int(np.argmin(counts))
-    majority_n = int(counts.max())
-    min_idx = np.flatnonzero(y == minority_cls)
-    extra = rng.choice(min_idx, size=majority_n - len(min_idx), replace=True)
-    idx = np.concatenate([np.arange(len(y)), extra])
-    return X[idx], y[idx]
-
-
-def _eval_cv_auc_acc(
-    X_data: pd.DataFrame | np.ndarray,
-    y_data: np.ndarray,
-    splits: Sequence[tuple[np.ndarray, np.ndarray]],
-    factory: Callable[[], Any],
-) -> tuple[float, float]:
-    aucs: list[float] = []
-    accs: list[float] = []
-    for tr_idx, va_idx in splits:
-        model = factory()
-        if isinstance(X_data, pd.DataFrame):
-            X_tr: pd.DataFrame | np.ndarray = X_data.iloc[tr_idx]
-            X_va: pd.DataFrame | np.ndarray = X_data.iloc[va_idx]
-        else:
-            X_tr = X_data[tr_idx]
-            X_va = X_data[va_idx]
-        model.fit(X_tr, y_data[tr_idx])
-        probs = to_positive_probs(model.predict_proba(X_va))
-        m = compute_classification_metrics(y_data[va_idx], probs)
-        aucs.append(m["auc"])
-        accs.append(m["accuracy"])
-    return float(np.mean(aucs)), float(np.mean(accs))
-
-
-def _pitfall_record(
-    name: str,
-    auc: float,
-    acc: float,
-    clean_auc: float,
-    clean_acc: float,
-    mechanism: str,
-) -> dict[str, Any]:
-    return {
-        "pitfall": name,
-        "auc": auc,
-        "accuracy": acc,
-        "auc_inflation_vs_clean": auc - clean_auc,
-        "accuracy_inflation_vs_clean": acc - clean_acc,
-        "mechanism": mechanism,
-    }
+SplitMode = Literal["grouped", "row_level"]
 
 
 def run_p2_pitfalls(
@@ -97,12 +55,14 @@ def run_p2_pitfalls(
     config: BenchmarkConfig | None = None,
     config_dir: str | Path = "configs",
     data_path: str | Path | None = None,
+    seeds: Sequence[int] | None = None,
 ) -> dict[str, Any]:
-    """Deliberately reproduce 5 common leaky pipelines and compare vs. clean CV."""
+    """Quantify metric inflation for each isolated pitfall with seed-level CIs."""
     cfg = config or load_benchmark_config(config_dir=config_dir)
-    seed = cfg.base.project.random_seed
-    set_global_seed(seed)
+    base_seed = cfg.base.project.random_seed
+    set_global_seed(base_seed)
 
+    active_seeds = tuple(seeds) if seeds is not None else cfg.base.splits.seeds
     variant = cfg.pitfalls.reference_variant
     feature_set = cfg.pitfalls.reference_feature_set
     model_name = cfg.pitfalls.reference_model
@@ -110,149 +70,224 @@ def run_p2_pitfalls(
 
     df_orig = load_raw_dataset(data_path=data_path, data_config=cfg.base.data)
     df_var = build_variant_dataframe(
-        df_orig, variant, thresholds=cfg.thresholds.clean_primary
+        df_orig,
+        variant,
+        thresholds=cfg.thresholds.clean_primary,
+        sensitivity_variants=variant_threshold_map(cfg),
     )
     manifest = load_split_manifest(cfg.base.splits.manifest_path)
     dev_df, _ = apply_holdout_split(df_var, manifest)
-    y_dev = dev_df[TARGET_COL].to_numpy(dtype=np.int64)
-
-    clean_auc, clean_acc = _eval_cv_auc_acc(
-        dev_df,
-        y_dev,
-        generate_grouped_cv_folds(dev_df, n_splits=n_folds, seed=seed),
-        lambda: build_model_pipeline(model_name, feature_set, seed=seed),
-    )
 
     eng = ClinicalFeatureEngineer(feature_set=feature_set)
-    X_dev_eng = eng.fit_transform(dev_df).to_numpy(dtype=np.float64)
-    skf = StratifiedKFold(n_splits=n_folds, shuffle=True, random_state=seed)
+    X_dev = eng.fit_transform(dev_df).to_numpy(dtype=np.float64)
+    y_dev = dev_df[TARGET_COL].to_numpy(dtype=np.int64)
 
-    rows: list[dict[str, Any]] = [
-        _pitfall_record(
-            "clean_reference_protocol",
-            clean_auc,
-            clean_acc,
-            clean_auc,
-            clean_acc,
-            "Leakage-free grouped CV on dev cohort",
-        )
-    ]
+    df_raw = apply_raw_variant(df_orig)
+    raw_dev, _ = apply_holdout_split(df_raw, manifest)
+    dev_hashes = set(compute_feature_hashes(raw_dev).tolist())
+    raw_orig_dev = df_orig[
+        compute_feature_hashes(df_orig).isin(dev_hashes)
+    ].reset_index(drop=True)
+    eng_nodup = ClinicalFeatureEngineer(feature_set=feature_set)
+    X_nodup = eng_nodup.fit_transform(raw_orig_dev).to_numpy(dtype=np.float64)
+    y_nodup = raw_orig_dev[TARGET_COL].to_numpy(dtype=np.int64)
 
-    # 1) split_after_scaling
-    X_scaled = StandardScaler().fit_transform(X_dev_eng)
-    auc1, acc1 = _eval_cv_auc_acc(
-        X_scaled,
-        y_dev,
-        list(skf.split(X_scaled, y_dev)),
-        lambda: build_estimator(model_name, seed=seed),
-    )
-    rows.append(
-        _pitfall_record(
-            "split_after_scaling",
-            auc1,
-            acc1,
-            clean_auc,
-            clean_acc,
-            "Scaler fit on all rows before CV split",
-        )
+    rows: list[dict[str, Any]] = []
+    for seed in active_seeds:
+        grouped_folds = generate_grouped_cv_folds(dev_df, n_splits=n_folds, seed=seed)
+        row_folds = row_level_folds(y_dev, n_folds=n_folds, seed=seed)
+
+        for arm in ARMS:
+            if arm.name not in cfg.pitfalls.pitfalls and arm.name != "clean_reference":
+                continue
+
+            arm_pipeline = partial(
+                build_model_pipeline, model_name, feature_set, seed=seed
+            )
+            if arm.name == "clean_reference":
+                rows.extend(
+                    eval_pipeline_folds(
+                        dev_df,
+                        grouped_folds,
+                        pipeline_factory=arm_pipeline,
+                        seed=seed,
+                        arm=arm,
+                    )
+                )
+                continue
+
+            if arm.name == "split_after_scaling":
+                scaled = StandardScaler().fit_transform(X_dev)
+                rows.extend(
+                    eval_matrix_folds(
+                        scaled,
+                        y_dev,
+                        row_folds,
+                        estimator_factory=partial(
+                            build_estimator, model_name, seed=seed
+                        ),
+                        seed=seed,
+                        arm=arm,
+                    )
+                )
+                continue
+
+            if arm.name == "feature_select_before_split":
+                top_k = min(8, X_dev.shape[1])
+                scores = [
+                    abs(float(np.corrcoef(X_dev[:, j], y_dev)[0, 1]))
+                    for j in range(X_dev.shape[1])
+                ]
+                keep = np.argsort(scores)[-top_k:]
+                rows.extend(
+                    eval_matrix_folds(
+                        X_dev[:, keep],
+                        y_dev,
+                        row_folds,
+                        estimator_factory=partial(
+                            build_estimator, model_name, seed=seed
+                        ),
+                        seed=seed,
+                        arm=arm,
+                    )
+                )
+                continue
+
+            if arm.name in {"oversample_before_split", "smote_before_split"}:
+                resampler = (
+                    smote_like if arm.name == "smote_before_split" else naive_oversample
+                )
+                X_res, y_res = resampler(X_dev, y_dev, seed)
+                rows.extend(
+                    eval_matrix_folds(
+                        X_res,
+                        y_res,
+                        row_level_folds(y_res, n_folds=n_folds, seed=seed),
+                        estimator_factory=partial(
+                            build_estimator, model_name, seed=seed
+                        ),
+                        seed=seed,
+                        arm=arm,
+                    )
+                )
+                continue
+
+            if arm.name == "no_dedup_leakage":
+                nodup_folds = row_level_folds(y_nodup, n_folds=n_folds, seed=seed)
+                rows.extend(
+                    eval_matrix_folds(
+                        X_nodup,
+                        y_nodup,
+                        nodup_folds,
+                        estimator_factory=partial(
+                            build_estimator, model_name, seed=seed
+                        ),
+                        seed=seed,
+                        arm=arm,
+                        overlap_source=raw_orig_dev,
+                    )
+                )
+                continue
+
+            if arm.name == "tune_on_test":
+                tr_idx, va_idx = row_folds[0]
+                best: dict[str, float] | None = None
+                for depth in (3, 5, 7, 9, 12, 16):
+                    estimator = build_estimator(model_name, seed=seed)
+                    if hasattr(estimator, "max_depth"):
+                        estimator.set_params(max_depth=depth)
+                    estimator.fit(X_dev[tr_idx], y_dev[tr_idx])
+                    probs = to_positive_probs(estimator.predict_proba(X_dev[va_idx]))
+                    metrics = compute_classification_metrics(y_dev[va_idx], probs)
+                    if best is None or metrics["auc"] > best["auc"]:
+                        best = metrics
+                if best is not None:
+                    rows.append(
+                        {
+                            "pitfall": arm.name,
+                            "mechanism": arm.mechanism,
+                            "split_mode": arm.split_mode,
+                            "seed": seed,
+                            "fold": 0,
+                            "n_train": len(tr_idx),
+                            "n_val": len(va_idx),
+                            "overlap_groups": 0,
+                            **best,
+                        }
+                    )
+                continue
+
+            if arm.name == "calibrate_on_test":
+                tr_idx, va_idx = row_folds[0]
+                estimator = build_estimator(model_name, seed=seed)
+                estimator.fit(X_dev[tr_idx], y_dev[tr_idx])
+                probs = to_positive_probs(estimator.predict_proba(X_dev[va_idx]))
+                logits = np.log(
+                    np.clip(probs, 1e-6, 1 - 1e-6)
+                    / (1.0 - np.clip(probs, 1e-6, 1 - 1e-6))
+                ).reshape(-1, 1)
+                calibrator = LogisticRegression(C=1e6, solver="lbfgs")
+                calibrator.fit(logits, y_dev[va_idx])
+                calibrated = calibrator.predict_proba(logits)[:, 1]
+                metrics = compute_classification_metrics(y_dev[va_idx], calibrated)
+                rows.append(
+                    {
+                        "pitfall": arm.name,
+                        "mechanism": arm.mechanism,
+                        "split_mode": arm.split_mode,
+                        "seed": seed,
+                        "fold": 0,
+                        "n_train": len(tr_idx),
+                        "n_val": len(va_idx),
+                        "overlap_groups": 0,
+                        **metrics,
+                    }
+                )
+                continue
+
+            if arm.name == "impute_impossible_before_split":
+                imputed = dev_df.copy()
+                ap_hi_median = float(dev_df["ap_hi"].median())
+                ap_lo_median = float(dev_df["ap_lo"].median())
+                impossible_hi = (dev_df["ap_hi"] <= 0) | (dev_df["ap_hi"] > 320)
+                impossible_lo = (dev_df["ap_lo"] <= 0) | (dev_df["ap_lo"] > 220)
+                imputed.loc[impossible_hi, "ap_hi"] = ap_hi_median
+                imputed.loc[impossible_lo, "ap_lo"] = ap_lo_median
+                rows.extend(
+                    eval_pipeline_folds(
+                        imputed.reset_index(drop=True),
+                        row_level_folds(y_dev, n_folds=n_folds, seed=seed),
+                        pipeline_factory=arm_pipeline,
+                        seed=seed,
+                        arm=arm,
+                    )
+                )
+
+    per_fold_df = pd.DataFrame(rows)
+    summary_df = summarize_pitfalls(
+        per_fold_df, n_bootstrap=cfg.c3.significance.n_bootstrap
     )
 
-    # 2) smote_before_split
-    X_os, y_os = _naive_oversample_minority(X_dev_eng, y_dev, seed=seed)
-    auc2, acc2 = _eval_cv_auc_acc(
-        X_os,
-        y_os,
-        list(skf.split(X_os, y_os)),
-        lambda: build_estimator(model_name, seed=seed),
-    )
-    rows.append(
-        _pitfall_record(
-            "smote_before_split",
-            auc2,
-            acc2,
-            clean_auc,
-            clean_acc,
-            "Pre-split resampling leaks duplicated rows across folds",
-        )
-    )
-
-    # 3) no_dedup_leakage
-    X_nodup = eng.fit_transform(df_orig).to_numpy(dtype=np.float64)
-    y_nodup = df_orig[TARGET_COL].to_numpy(dtype=np.int64)
-    auc3, acc3 = _eval_cv_auc_acc(
-        X_nodup,
-        y_nodup,
-        list(skf.split(X_nodup, y_nodup)),
-        lambda: build_estimator(model_name, seed=seed),
-    )
-    rows.append(
-        _pitfall_record(
-            "no_dedup_leakage",
-            auc3,
-            acc3,
-            clean_auc,
-            clean_acc,
-            "Exact/feature duplicates appear in both train and val",
-        )
-    )
-
-    # 4) tune_on_test
-    tr_idx, va_idx = next(skf.split(X_dev_eng, y_dev))
-    best_test_auc, best_test_acc = -1.0, 0.0
-    for depth in (3, 5, 7, 9, 12, 16):
-        clf = build_estimator(model_name, seed=seed)
-        clf.set_params(max_depth=depth, n_estimators=400)
-        clf.fit(X_dev_eng[tr_idx], y_dev[tr_idx])
-        probs = to_positive_probs(clf.predict_proba(X_dev_eng[va_idx]))
-        m = compute_classification_metrics(y_dev[va_idx], probs)
-        if m["auc"] > best_test_auc:
-            best_test_auc, best_test_acc = m["auc"], m["accuracy"]
-    rows.append(
-        _pitfall_record(
-            "tune_on_test",
-            best_test_auc,
-            best_test_acc,
-            clean_auc,
-            clean_acc,
-            "Model capacity chosen directly on evaluation fold",
-        )
-    )
-
-    # 5) naive_impossible_values
-    dev_raw, _ = apply_holdout_split(apply_raw_variant(df_orig), manifest)
-    y_raw = dev_raw[TARGET_COL].to_numpy(dtype=np.int64)
-    auc5, acc5 = _eval_cv_auc_acc(
-        dev_raw,
-        y_raw,
-        generate_grouped_cv_folds(dev_raw, n_splits=n_folds, seed=seed),
-        lambda: build_model_pipeline(model_name, feature_set, seed=seed),
-    )
-    rows.append(
-        _pitfall_record(
-            "naive_impossible_values",
-            auc5,
-            acc5,
-            clean_auc,
-            clean_acc,
-            "Retaining impossible BP/anthropometrics distorts cohort",
-        )
-    )
-
-    pitfall_df = pd.DataFrame(rows)
     out_dir = Path(cfg.base.outputs.p2_dir)
-    save_dataframe_csv(pitfall_df, out_dir / "pitfall_inflation.csv")
+    save_dataframe_csv(per_fold_df, out_dir / "p2_pitfall_inflation.csv")
+    save_dataframe_csv(summary_df, out_dir / "p2_summary.csv")
     fig_path = plot_p2_pitfall_inflation(
-        pitfall_df, Path(cfg.base.outputs.figures_dir) / "p2"
+        summary_df, Path(cfg.base.outputs.figures_dir) / "p2"
     )
+
     payload = {
-        "clean_reference_auc": clean_auc,
-        "pitfalls": rows,
+        "reference_auc": float(
+            summary_df.loc[summary_df["pitfall"] == "clean_reference", "auc_mean"].iloc[
+                0
+            ]
+        ),
+        "summary": summary_df.to_dict(orient="records"),
         "figures": [fig_path],
     }
     save_json_with_provenance(
         payload,
         out_dir / "p2_summary.json",
-        seed=seed,
+        seed=base_seed,
         config=cfg.to_hashable_dict(),
     )
     logger.info("Phase P2 pitfall audit completed. Saved to %s", out_dir)
