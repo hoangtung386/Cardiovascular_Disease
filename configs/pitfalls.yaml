@@ -5,7 +5,10 @@ reference_model: lightgbm
 
 pitfalls:
   - split_after_scaling
+  - feature_select_before_split
+  - oversample_before_split
   - smote_before_split
   - no_dedup_leakage
   - tune_on_test
-  - naive_impossible_values
+  - calibrate_on_test
+  - impute_impossible_before_split

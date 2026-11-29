@@ -48,6 +48,11 @@ def test_classification_metrics_keys_and_range() -> None:
         "brier",
         "log_loss",
         "ece",
+        "mce",
+        "calibration_slope",
+        "calibration_intercept",
+        "prevalence",
+        "n_events",
     }
     assert set(metrics) == expected_keys
     assert 0.0 <= metrics["auc"] <= 1.0

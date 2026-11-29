@@ -1,0 +1,29 @@
+{
+  "provenance": {
+    "timestamp_utc": "2026-11-29T16:04:11.830699+00:00",
+    "git_hash": "8dbcb8a",
+    "git_dirty": false,
+    "seed": 42,
+    "config_hash": "8dd7846e2e0e"
+  },
+  "quantile_bounds": {
+    "CLEAN_QUANTILE_P4": {
+      "ap_hi": [
+        100.0,
+        170.0
+      ],
+      "ap_lo": [
+        60.0,
+        100.0
+      ],
+      "height": [
+        147.0,
+        184.0
+      ],
+      "weight": [
+        48.0,
+        117.0
+      ]
+    }
+  }
+}

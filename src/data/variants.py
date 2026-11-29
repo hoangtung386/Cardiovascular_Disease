@@ -1,13 +1,13 @@
-"""Dataset variants (RAW vs. CLEAN) and physiological anomaly auditing."""
+"""Dataset variants (RAW, CLEAN, and sensitivity variants) with quantile support."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import pandas as pd
 
-from src.core.config import CleanThresholds, ThresholdsConfig
-from src.core.constants import DAYS_PER_YEAR, ID_COL, TARGET_COL
+from src.core.config import CleanThresholds
+from src.core.constants import DAYS_PER_YEAR, ID_COL
 
 if TYPE_CHECKING:
     from src.core.types import VariantName
@@ -18,11 +18,11 @@ __all__ = [
     "apply_conservative_bp_repair",
     "apply_raw_variant",
     "build_variant_dataframe",
-    "compute_anomaly_breakdown",
-    "compute_numeric_summary",
-    "compute_sensitivity_table",
     "get_clean_mask",
+    "resolve_quantile_bounds",
 ]
+
+_QUANTILE_COLUMNS: tuple[str, ...] = ("ap_hi", "ap_lo", "height", "weight")
 
 
 def apply_raw_variant(df: pd.DataFrame) -> pd.DataFrame:
@@ -63,35 +63,98 @@ def apply_conservative_bp_repair(df: pd.DataFrame) -> pd.DataFrame:
     return repaired
 
 
-def get_clean_mask(df_raw: pd.DataFrame, thresholds: CleanThresholds) -> pd.Series:
-    """Return boolean mask of rows satisfying physiological plausibility bounds."""
-    mask = (
-        df_raw["ap_hi"].between(thresholds.ap_hi_min, thresholds.ap_hi_max)
-        & df_raw["ap_lo"].between(thresholds.ap_lo_min, thresholds.ap_lo_max)
-        & df_raw["height"].between(thresholds.height_min, thresholds.height_max)
-        & df_raw["weight"].between(thresholds.weight_min, thresholds.weight_max)
-    )
+def resolve_quantile_bounds(
+    df_raw: pd.DataFrame,
+    thresholds: CleanThresholds,
+) -> dict[str, tuple[float, float]]:
+    """Resolve quantile bounds once on the deduplicated RAW cohort."""
+    bounds: dict[str, tuple[float, float]] = {}
+    for column, low_q, high_q in thresholds.quantiles:
+        if column not in df_raw.columns:
+            raise ValueError(f"Cannot resolve quantile bound for missing {column!r}")
+        low = float(df_raw[column].quantile(low_q))
+        high = float(df_raw[column].quantile(high_q))
+        bounds[column] = (low, high)
+    return bounds
+
+
+def _resolve_bounds(
+    column: str,
+    thresholds: CleanThresholds,
+    quantile_bounds: dict[str, tuple[float, float]] | None,
+) -> tuple[float, float]:
+    if thresholds.mode == "quantile" and quantile_bounds and column in quantile_bounds:
+        return quantile_bounds[column]
+    absolute = {
+        "ap_hi": (float(thresholds.ap_hi_min), float(thresholds.ap_hi_max)),
+        "ap_lo": (float(thresholds.ap_lo_min), float(thresholds.ap_lo_max)),
+        "height": (float(thresholds.height_min), float(thresholds.height_max)),
+        "weight": (float(thresholds.weight_min), float(thresholds.weight_max)),
+    }
+    if column not in absolute:
+        raise ValueError(f"Unsupported clean-threshold column: {column!r}")
+    return absolute[column]
+
+
+def get_clean_mask(
+    df_raw: pd.DataFrame,
+    thresholds: CleanThresholds,
+    *,
+    quantile_bounds: dict[str, tuple[float, float]] | None = None,
+) -> pd.Series:
+    """Return boolean mask of rows satisfying physiological plausibility bounds.
+
+    ``mode="quantile"`` requires pre-resolved ``quantile_bounds`` so dev and test
+    receive identical thresholds; otherwise the function raises.
+    """
+    if thresholds.mode == "quantile" and quantile_bounds is None:
+        raise ValueError(
+            "mode='quantile' requires quantile_bounds resolved once on the RAW cohort."
+        )
+
+    mask = pd.Series(True, index=df_raw.index)
+    for column in _QUANTILE_COLUMNS:
+        low, high = _resolve_bounds(column, thresholds, quantile_bounds)
+        mask &= df_raw[column].between(low, high)
+
     if thresholds.require_ap_hi_gt_ap_lo:
-        mask = mask & (df_raw["ap_hi"] > df_raw["ap_lo"])
+        mask &= df_raw["ap_hi"] > df_raw["ap_lo"]
     if thresholds.min_pulse_pressure > 0:
         pulse = df_raw["ap_hi"] - df_raw["ap_lo"]
-        mask = mask & (pulse >= thresholds.min_pulse_pressure)
+        mask &= pulse >= thresholds.min_pulse_pressure
     return mask
 
 
 def apply_clean_variant(
     df_raw: pd.DataFrame,
     thresholds: CleanThresholds | None = None,
+    *,
+    quantile_bounds: dict[str, tuple[float, float]] | None = None,
 ) -> pd.DataFrame:
     """Create a CLEAN variant from an already-RAW-deduplicated DataFrame."""
     cfg = thresholds or CleanThresholds()
+    if cfg.mode == "quantile" and quantile_bounds is None:
+        quantile_bounds = resolve_quantile_bounds(df_raw, cfg)
+
     working = (
         apply_conservative_bp_repair(df_raw)
         if cfg.apply_conservative_repair
         else df_raw
     )
-    mask = get_clean_mask(working, cfg)
+    mask = get_clean_mask(working, cfg, quantile_bounds=quantile_bounds)
     return working.loc[mask].reset_index(drop=True)
+
+
+def _resolve_variant_spec(
+    variant: str,
+    thresholds: CleanThresholds | None,
+    sensitivity_variants: dict[str, CleanThresholds] | None,
+) -> CleanThresholds:
+    if variant == "CLEAN":
+        return thresholds or CleanThresholds()
+    if sensitivity_variants and variant in sensitivity_variants:
+        return sensitivity_variants[variant]
+    raise ValueError(f"Unsupported dataset variant: {variant!r}")
 
 
 def build_variant_dataframe(
@@ -99,167 +162,15 @@ def build_variant_dataframe(
     variant: VariantName,
     *,
     thresholds: CleanThresholds | None = None,
+    sensitivity_variants: dict[str, CleanThresholds] | None = None,
+    quantile_bounds: dict[str, tuple[float, float]] | None = None,
 ) -> pd.DataFrame:
-    """Build either the ``RAW`` or ``CLEAN`` dataset variant consistently."""
+    """Build any configured dataset variant from the original CSV frame."""
     df_raw = apply_raw_variant(df_original)
     if variant == "RAW":
         return df_raw
-    if variant == "CLEAN":
-        return apply_clean_variant(df_raw, thresholds=thresholds)
-    raise ValueError(f"Unsupported dataset variant: {variant!r}")
 
-
-def compute_anomaly_breakdown(
-    df_original: pd.DataFrame,
-    thresholds: CleanThresholds | None = None,
-) -> dict[str, Any]:
-    """Quantify duplicates, conflicting labels, and physiological anomalies."""
-    cfg = thresholds or CleanThresholds()
-    feat_cols = [col for col in df_original.columns if col not in (ID_COL, TARGET_COL)]
-    non_id_cols = [col for col in df_original.columns if col != ID_COL]
-
-    n_total = len(df_original)
-    n_positive = int((df_original[TARGET_COL] == 1).sum())
-    n_negative = n_total - n_positive
-    n_nulls = int(df_original.isna().sum().sum())
-
-    exact_dups_all = int(df_original.duplicated().sum())
-    exact_dups_no_id = int(df_original.duplicated(subset=non_id_cols).sum())
-    feat_dups = int(df_original.duplicated(subset=feat_cols).sum())
-
-    grouped = df_original.groupby(feat_cols, dropna=False)[TARGET_COL].agg(
-        ["count", "nunique"]
-    )
-    conflicts = grouped[grouped["nunique"] > 1]
-
-    bp_lt = df_original[df_original["ap_hi"] < df_original["ap_lo"]]
-    neg_mask = (bp_lt["ap_hi"] <= 0) | (bp_lt["ap_lo"] <= 0)
-    extra_zero_mask = (~neg_mask) & (bp_lt["ap_lo"] >= 1000)
-    missing_zero_mask = (~neg_mask) & (~extra_zero_mask) & bp_lt["ap_hi"].between(1, 25)
-    swap_mask = (
-        (~neg_mask)
-        & (~extra_zero_mask)
-        & (~missing_zero_mask)
-        & bp_lt["ap_lo"].between(60, 250)
-        & bp_lt["ap_hi"].between(30, 160)
-    )
-    other_mask = ~(neg_mask | extra_zero_mask | missing_zero_mask | swap_mask)
-
-    bmi = df_original["weight"] / ((df_original["height"] / 100.0) ** 2)
-
-    return {
-        "n_rows_original": n_total,
-        "n_cols_original": int(df_original.shape[1]),
-        "n_nulls_original": n_nulls,
-        "target_balance": {
-            "n_negative": n_negative,
-            "n_positive": n_positive,
-            "negative_pct": round(100.0 * n_negative / max(n_total, 1), 2),
-            "positive_pct": round(100.0 * n_positive / max(n_total, 1), 2),
-        },
-        "exact_duplicates_with_id": exact_dups_all,
-        "exact_duplicates_without_id": exact_dups_no_id,
-        "feature_duplicates_without_id_or_target": feat_dups,
-        "conflicting_label_feature_groups": len(conflicts),
-        "conflicting_label_rows_involved": int(conflicts["count"].sum()),
-        "ap_hi_le_zero": int((df_original["ap_hi"] <= 0).sum()),
-        "ap_lo_le_zero": int((df_original["ap_lo"] <= 0).sum()),
-        "ap_hi_lt_ap_lo_total": len(bp_lt),
-        "ap_hi_lt_ap_lo_breakdown": {
-            "ap_lo_ge_1000_extra_zero_typo": int(extra_zero_mask.sum()),
-            "ap_hi_1_to_25_missing_zero_typo": int(missing_zero_mask.sum()),
-            "negative_or_zero_bp": int(neg_mask.sum()),
-            "plausible_swapped_bp": int(swap_mask.sum()),
-            "other_ap_hi_lt_ap_lo": int(other_mask.sum()),
-        },
-        "ap_hi_eq_ap_lo": int((df_original["ap_hi"] == df_original["ap_lo"]).sum()),
-        "thresholds_used": {
-            "ap_hi": [cfg.ap_hi_min, cfg.ap_hi_max],
-            "ap_lo": [cfg.ap_lo_min, cfg.ap_lo_max],
-            "height": [cfg.height_min, cfg.height_max],
-            "weight": [cfg.weight_min, cfg.weight_max],
-        },
-        "ap_hi_outside_bounds": int(
-            (~df_original["ap_hi"].between(cfg.ap_hi_min, cfg.ap_hi_max)).sum()
-        ),
-        "ap_lo_outside_bounds": int(
-            (~df_original["ap_lo"].between(cfg.ap_lo_min, cfg.ap_lo_max)).sum()
-        ),
-        "height_outside_bounds": int(
-            (~df_original["height"].between(cfg.height_min, cfg.height_max)).sum()
-        ),
-        "weight_outside_bounds": int(
-            (~df_original["weight"].between(cfg.weight_min, cfg.weight_max)).sum()
-        ),
-        "bmi_outside_12_60": int((~bmi.between(12.0, 60.0)).sum()),
-    }
-
-
-def compute_numeric_summary(
-    df_raw: pd.DataFrame, df_clean: pd.DataFrame
-) -> pd.DataFrame:
-    """Compute descriptive statistics for RAW vs. CLEAN numeric attributes."""
-    cols = ["age_years", "height", "weight", "ap_hi", "ap_lo"]
-    rows: list[dict[str, Any]] = []
-    for variant_name, frame in (("RAW", df_raw), ("CLEAN", df_clean)):
-        for col in cols:
-            s = frame[col]
-            rows.append(
-                {
-                    "variant": variant_name,
-                    "feature": col,
-                    "count": len(s),
-                    "mean": round(float(s.mean()), 3),
-                    "std": round(float(s.std()), 3),
-                    "min": round(float(s.min()), 3),
-                    "p01": round(float(s.quantile(0.01)), 3),
-                    "median": round(float(s.median()), 3),
-                    "p99": round(float(s.quantile(0.99)), 3),
-                    "max": round(float(s.max()), 3),
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def compute_sensitivity_table(
-    df_raw: pd.DataFrame,
-    thresholds_cfg: ThresholdsConfig,
-) -> pd.DataFrame:
-    """Compare row retention and target rate across RAW and CLEAN variants."""
-    variants: list[CleanThresholds] = [
-        thresholds_cfg.clean_primary,
-        *thresholds_cfg.sensitivity_variants,
-    ]
-
-    records: list[dict[str, Any]] = [
-        {
-            "variant": "RAW",
-            "description": "age->years, drop id, exact non-id deduplication only",
-            "rows_kept": len(df_raw),
-            "rows_removed_vs_raw": 0,
-            "pct_removed_vs_raw": 0.0,
-            "cardio_rate_kept": round(float(df_raw[TARGET_COL].mean()), 4),
-            "cardio_rate_removed": None,
-        }
-    ]
-
-    for spec in variants:
-        cleaned = apply_clean_variant(df_raw, thresholds=spec)
-        kept_ids = set(cleaned[ID_COL].tolist())
-        removed = df_raw[~df_raw[ID_COL].isin(kept_ids)]
-        removed_rate = (
-            round(float(removed[TARGET_COL].mean()), 4) if len(removed) > 0 else None
-        )
-        n_removed = len(df_raw) - len(cleaned)
-        records.append(
-            {
-                "variant": spec.name,
-                "description": spec.description,
-                "rows_kept": len(cleaned),
-                "rows_removed_vs_raw": n_removed,
-                "pct_removed_vs_raw": round(100.0 * n_removed / len(df_raw), 2),
-                "cardio_rate_kept": round(float(cleaned[TARGET_COL].mean()), 4),
-                "cardio_rate_removed": removed_rate,
-            }
-        )
-    return pd.DataFrame(records)
+    spec = _resolve_variant_spec(str(variant), thresholds, sensitivity_variants)
+    if spec.mode == "quantile" and quantile_bounds is None:
+        quantile_bounds = resolve_quantile_bounds(df_raw, spec)
+    return apply_clean_variant(df_raw, thresholds=spec, quantile_bounds=quantile_bounds)

@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from sklearn.linear_model import LogisticRegression
 
-from src.uncertainty.mondrian import mondrian_conformal
+from src.uncertainty.mondrian import (
+    fit_mondrian_quantiles,
+    mondrian_conformal,
+)
 from src.uncertainty.selective import (
     compute_aurc,
     compute_risk_coverage_curve,
@@ -127,3 +131,39 @@ def test_selective_prediction_risk_coverage_monotonicity() -> None:
 
     targets = evaluate_selective_targets(y, p, risk_targets=[0.10, 0.20])
     assert targets[0]["achievable_coverage"] <= targets[1]["achievable_coverage"]
+
+
+def test_mondrian_falls_back_when_group_too_small() -> None:
+    """Small groups fall back to the marginal quantile and are flagged."""
+    y_true, y_prob = _calibrated_binary_sample(400, seed=23)
+    groups = np.zeros(400, dtype=np.int64)
+    groups[:20] = 1
+
+    quantiles = fit_mondrian_quantiles(
+        y_cal=y_true,
+        y_prob_cal=y_prob,
+        groups_cal=groups,
+        method="LAC",
+        alpha=0.1,
+        min_group_size=50,
+    )
+    assert quantiles.status[1] == "fallback_marginal"
+    assert quantiles.per_group_q[1] == quantiles.marginal_q
+    assert quantiles.n_cal_group[1] == 20
+
+
+def test_mondrian_fallback_error_mode_raises() -> None:
+    """``fallback='error'`` surfaces too-small groups instead of hiding them."""
+    y_true, y_prob = _calibrated_binary_sample(400, seed=24)
+    groups = np.zeros(400, dtype=np.int64)
+    groups[:20] = 1
+    with pytest.raises(ValueError, match="min_group_size"):
+        fit_mondrian_quantiles(
+            y_cal=y_true,
+            y_prob_cal=y_prob,
+            groups_cal=groups,
+            method="LAC",
+            alpha=0.1,
+            min_group_size=50,
+            fallback="error",
+        )
