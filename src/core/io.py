@@ -6,6 +6,7 @@ import hashlib
 import json
 import subprocess
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,30 +26,38 @@ def load_yaml(path: str | Path) -> dict[str, Any]:
     return data
 
 
-def get_git_hash() -> str:
-    """Return the current short git commit SHA or ``'uninitialized'``."""
+@lru_cache(maxsize=1)
+def _git_snapshot() -> tuple[str, bool]:
+    """Capture commit and dirty state once, before the run writes artifacts."""
     try:
-        output = subprocess.check_output(
+        commit = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
             stderr=subprocess.DEVNULL,
             text=True,
-        )
-        return output.strip() or "uninitialized"
+        ).strip()
     except (subprocess.SubprocessError, FileNotFoundError):
-        return "uninitialized"
+        commit = "uninitialized"
 
-
-def is_git_dirty() -> bool:
-    """Return True if the working tree has uncommitted or untracked changes."""
     try:
-        output = subprocess.check_output(
+        status = subprocess.check_output(
             ["git", "status", "--porcelain"],
             stderr=subprocess.DEVNULL,
             text=True,
         )
-        return bool(output.strip())
+        dirty = bool(status.strip())
     except (subprocess.SubprocessError, FileNotFoundError):
-        return False
+        dirty = False
+    return commit or "uninitialized", dirty
+
+
+def get_git_hash() -> str:
+    """Return the short git commit SHA captured at process start."""
+    return _git_snapshot()[0]
+
+
+def is_git_dirty() -> bool:
+    """Return the dirty flag captured before this run wrote any artifact."""
+    return _git_snapshot()[1]
 
 
 def compute_config_hash(payload: dict[str, Any]) -> str:
