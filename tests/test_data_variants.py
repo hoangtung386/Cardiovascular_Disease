@@ -1,9 +1,10 @@
-"""Unit tests for RAW and CLEAN dataset variants."""
+"""Unit tests for RAW/CLEAN dataset variants and unified config validation."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from src.core.config import load_benchmark_config
 from src.data.variants import CleanThresholds, compute_anomaly_breakdown
 
 if TYPE_CHECKING:
@@ -48,10 +49,20 @@ def test_clean_variant_plausibility_invariants(clean_df: pd.DataFrame) -> None:
 
 
 def test_anomaly_breakdown_counts(raw_original_df: pd.DataFrame) -> None:
-    """Verify anomaly audit captures known conflicting-label pairs and BP errors."""
+    """Verify anomaly audit captures duplicates and mutually exclusive BP errors."""
     summary = compute_anomaly_breakdown(raw_original_df)
 
     assert summary["exact_duplicates_with_id"] == 0
     assert summary["exact_duplicates_without_id"] == EXPECTED_EXACT_DUPS_NO_ID
     assert summary["conflicting_label_feature_groups"] == EXPECTED_CONFLICT_GROUPS
     assert summary["ap_hi_lt_ap_lo_total"] == EXPECTED_BP_LT_COUNT
+    assert sum(summary["ap_hi_lt_ap_lo_breakdown"].values()) == EXPECTED_BP_LT_COUNT
+
+
+def test_benchmark_config_loads_cleanly() -> None:
+    """Verify unified BenchmarkConfig parses and validates all YAML files."""
+    cfg = load_benchmark_config("configs")
+    assert cfg.base.splits.n_folds == 5
+    assert cfg.base.splits.cal_fraction_within_train == 0.25
+    assert len(cfg.models.enabled_model_names()) == 7
+    assert cfg.conformal.coverage_targets == (0.9, 0.95)

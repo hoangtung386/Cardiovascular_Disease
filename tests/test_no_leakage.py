@@ -1,15 +1,19 @@
-"""Unit tests enforcing zero leakage between dev, test, and CV folds."""
+"""Unit tests enforcing zero leakage across dev/test, CV, calibration & inner CV."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
+
 from src.data.splitter import (
     apply_holdout_split,
     compute_feature_hashes,
     create_locked_holdout_split,
+    generate_grouped_cv_folds,
     generate_repeated_cv_splits,
     load_split_manifest,
+    split_train_calibration_grouped,
 )
 
 if TYPE_CHECKING:
@@ -48,8 +52,17 @@ def test_zero_overlap_dev_and_locked_test(
     )
 
 
+def test_apply_holdout_split_rejects_unmapped_ids(raw_dedup_df: pd.DataFrame) -> None:
+    """Verify apply_holdout_split raises when rows are missing from the manifest."""
+    manifest = create_locked_holdout_split(
+        raw_dedup_df.iloc[:1000], test_size=0.15, seed=42
+    )
+    with pytest.raises(ValueError, match="does not cover"):
+        apply_holdout_split(raw_dedup_df.iloc[:1200], manifest)
+
+
 def test_zero_overlap_inside_repeated_cv(raw_dedup_df: pd.DataFrame) -> None:
-    """Verify repeated StratifiedGroupKFold splits keep identical features together."""
+    """Verify repeated grouped CV splits keep identical feature vectors together."""
     manifest = create_locked_holdout_split(raw_dedup_df, test_size=0.15, seed=42)
     raw_dev, _ = apply_holdout_split(raw_dedup_df, manifest)
 
@@ -67,3 +80,26 @@ def test_zero_overlap_inside_repeated_cv(raw_dedup_df: pd.DataFrame) -> None:
         assert train_hashes.isdisjoint(val_hashes), (
             f"Feature-hash leakage in seed={seed}, fold={fold_idx}"
         )
+
+
+def test_train_calibration_grouped_split_zero_leakage(
+    raw_dedup_df: pd.DataFrame,
+) -> None:
+    """Verify train_fit vs. calibration split keeps duplicate features together."""
+    fit_df, cal_df = split_train_calibration_grouped(
+        raw_dedup_df, cal_fraction=0.25, seed=42
+    )
+    assert len(fit_df) + len(cal_df) == len(raw_dedup_df)
+    assert set(fit_df["id"]).isdisjoint(set(cal_df["id"]))
+    assert set(compute_feature_hashes(fit_df)).isdisjoint(
+        set(compute_feature_hashes(cal_df))
+    )
+
+
+def test_inner_grouped_cv_zero_leakage(raw_dedup_df: pd.DataFrame) -> None:
+    """Verify inner CV folds used by tuning/OOF maintain zero feature-hash overlap."""
+    sub = raw_dedup_df.iloc[:5000].reset_index(drop=True)
+    folds = generate_grouped_cv_folds(sub, n_splits=5, seed=42)
+    hashes = compute_feature_hashes(sub)
+    for tr_idx, va_idx in folds:
+        assert set(hashes.iloc[tr_idx]).isdisjoint(set(hashes.iloc[va_idx]))

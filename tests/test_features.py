@@ -1,14 +1,15 @@
-"""Unit tests for row-wise feature engineering and fold-safe pipelines."""
+"""Unit tests for row-wise feature engineering and linear vs. tree preprocessing."""
 
 from __future__ import annotations
 
+import warnings
+
 import pandas as pd
 
+from src.core.constants import ENGINEERED_FEATURE_COLUMNS, RAW_FEATURE_COLUMNS
+from src.evaluation.subgroups import assign_subgroup_labels
 from src.features.engineering import (
-    ENGINEERED_FEATURE_COLUMNS,
-    RAW_FEATURE_COLUMNS,
     ClinicalFeatureEngineer,
-    assign_subgroup_labels,
     build_preprocessing_pipeline,
 )
 
@@ -53,16 +54,32 @@ def test_raw_only_feature_set_columns() -> None:
     assert list(out.columns) == list(RAW_FEATURE_COLUMNS)
 
 
-def test_preprocessing_pipeline_fit_transform() -> None:
-    """Verify full sklearn Pipeline transforms cleanly without NaNs."""
+def test_linear_preprocessing_pipeline_has_no_warnings() -> None:
+    """Verify linear preprocessing transforms cleanly without UserWarnings."""
     df = _sample_df()
     n_train = 2
-    pipe = build_preprocessing_pipeline(feature_set="engineered")
-    transformed = pipe.fit_transform(df.iloc[:n_train], df["cardio"].iloc[:n_train])
-    val_transformed = pipe.transform(df.iloc[[n_train]])
+    pipe = build_preprocessing_pipeline(feature_set="engineered", model_family="linear")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        transformed = pipe.fit_transform(df.iloc[:n_train], df["cardio"].iloc[:n_train])
+        val_transformed = pipe.transform(df.iloc[[n_train]])
+
+    assert len(caught) == 0, f"Unexpected warnings: {[w.message for w in caught]}"
     assert transformed.shape[0] == n_train
     assert val_transformed.shape[0] == 1
     assert transformed.shape[1] == val_transformed.shape[1]
+
+
+def test_tree_preprocessing_preserves_ordinal_column_names() -> None:
+    """Verify tree family preserves ordinal columns for monotonic constraints."""
+    df = _sample_df()
+    pipe = build_preprocessing_pipeline(feature_set="engineered", model_family="tree")
+    pipe.fit(df)
+    out_names = list(pipe.get_feature_names_out())
+    assert set(out_names) == set(ENGINEERED_FEATURE_COLUMNS)
+    assert "cholesterol" in out_names
+    assert "gluc" in out_names
+    assert "bp_stage" in out_names
 
 
 def test_subgroup_labels() -> None:
