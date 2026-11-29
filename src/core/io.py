@@ -26,7 +26,7 @@ def load_yaml(path: str | Path) -> dict[str, Any]:
 
 
 def get_git_hash() -> str:
-    """Return the current short git commit SHA or 'uninitialized'."""
+    """Return the current short git commit SHA or ``'uninitialized'``."""
     try:
         output = subprocess.check_output(
             ["git", "rev-parse", "--short", "HEAD"],
@@ -36,6 +36,19 @@ def get_git_hash() -> str:
         return output.strip() or "uninitialized"
     except (subprocess.SubprocessError, FileNotFoundError):
         return "uninitialized"
+
+
+def is_git_dirty() -> bool:
+    """Return True if the working tree has uncommitted or untracked changes."""
+    try:
+        output = subprocess.check_output(
+            ["git", "status", "--porcelain"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        return bool(output.strip())
+    except (subprocess.SubprocessError, FileNotFoundError):
+        return False
 
 
 def compute_config_hash(payload: dict[str, Any]) -> str:
@@ -58,6 +71,7 @@ def save_json_with_provenance(
         "provenance": {
             "timestamp_utc": datetime.now(UTC).isoformat(),
             "git_hash": get_git_hash(),
+            "git_dirty": is_git_dirty(),
             "seed": seed,
             "config_hash": compute_config_hash(config) if config is not None else None,
         },

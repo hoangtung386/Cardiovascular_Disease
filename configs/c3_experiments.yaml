@@ -1,0 +1,28 @@
+# Phase P5 (C3) experimental configurations: monotonic GBDT & label noise.
+# C3-A: clinically-motivated monotonic constraints (+1 increasing, -1 decreasing).
+monotonic_constraints:
+  enabled: true
+  model: lightgbm
+  increasing:
+    - ap_hi
+    - ap_lo
+    - age_years
+    - cholesterol
+    - gluc
+    - bmi
+    - map_bp
+    - pulse_pressure
+  decreasing:
+    - active
+
+# C3-B: label-noise-robust training via fold-safe OOF confident learning.
+label_noise:
+  enabled: true
+  method: confident_learning
+  action: reweight
+  downweight: 0.1
+  oof_folds: 5
+
+significance:
+  alpha: 0.05
+  n_bootstrap: 2000

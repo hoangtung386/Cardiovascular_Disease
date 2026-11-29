@@ -1,0 +1,26 @@
+# Conformal prediction & selective prediction configuration (Phase P4).
+coverage_targets:
+  - 0.90
+  - 0.95
+
+conformal_methods:
+  - LAC
+  - APS
+
+aps:
+  randomized: false
+  allow_empty: false
+
+mondrian:
+  enabled: true
+  group_coverage_gap_target_pp: 2.0
+
+cross_check:
+  library: MAPIE
+  enabled: true
+
+selective_prediction:
+  risk_targets:
+    - 0.05
+    - 0.10
+    - 0.15

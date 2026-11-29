@@ -1,0 +1,40 @@
+# Model specifications and shared Optuna tuning budget (Phase P1).
+# Every model receives the exact same inner-CV tuning budget (integrity rule).
+variants:
+  - RAW
+  - CLEAN
+
+feature_sets:
+  - raw_only
+  - engineered
+
+models:
+  logistic_regression:
+    enabled: true
+    family: linear
+  random_forest:
+    enabled: true
+    family: tree
+  extra_trees:
+    enabled: true
+    family: tree
+  xgboost:
+    enabled: true
+    family: tree
+  lightgbm:
+    enabled: true
+    family: tree
+  catboost:
+    enabled: true
+    family: tree
+  mlp:
+    enabled: true
+    family: linear
+
+tuning:
+  optuna:
+    n_trials: 20
+    inner_folds: 5
+    inner_seeds: [42]
+    metric: roc_auc
+    direction: maximize

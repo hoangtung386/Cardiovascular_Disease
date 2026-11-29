@@ -1,0 +1,11 @@
+# Phase P2 pitfall audit configuration (deliberate leaky-pipeline quantification).
+reference_variant: CLEAN
+reference_feature_set: engineered
+reference_model: lightgbm
+
+pitfalls:
+  - split_after_scaling
+  - smote_before_split
+  - no_dedup_leakage
+  - tune_on_test
+  - naive_impossible_values

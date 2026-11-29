@@ -1,4 +1,4 @@
-"""Structured logging helper."""
+"""Structured console logging helper."""
 
 from __future__ import annotations
 

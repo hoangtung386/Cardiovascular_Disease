@@ -1,11 +1,10 @@
-# Core benchmark configuration (PEP8 / YAML reproducible spec)
+# Core benchmark configuration (Single Source of Truth)
 project:
   name: cvd-risk-prediction-benchmark
   random_seed: 42
 
 data:
   candidate_paths:
-    - dataset/cardio_train.csv
     - data/cardio_train.csv
   kaggle_glob: "/kaggle/input/*/cardio_train.csv"
   delimiter: ";"
@@ -36,8 +35,22 @@ splits:
 subgroups:
   age_bins: [0.0, 45.0, 55.0, 120.0]
   age_labels: ["<45", "45-54", "55+"]
+  group_columns:
+    - sex
+    - age_band
+    - bp_group
 
 outputs:
   p0_dir: results/p0_audit
+  p1_dir: results/p1_baselines
+  p2_dir: results/p2_pitfalls
+  p3_dir: results/p3_calibration
+  p4_dir: results/p4_conformal
+  p5_dir: results/p5_c3_ablations
+  p6_dir: results/p6_subgroups
+  p7_dir: results/p7_explainability
+  p8_dir: results/p8_paper_tables
+  figures_dir: figures
   figures_p0_dir: figures/p0
   data_card_path: docs/DATA_CARD.md
+  model_card_path: docs/MODEL_CARD.md

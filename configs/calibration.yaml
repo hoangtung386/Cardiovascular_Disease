@@ -1,0 +1,11 @@
+# Post-hoc probability calibration configuration (Phase P3).
+calibration_methods:
+  - platt
+  - isotonic
+  - temperature
+  - beta
+
+ece_n_bins: 15
+ece_strategy: adaptive
+reliability_n_bins: 10
+target_ece_threshold: 0.02
