@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
@@ -10,11 +11,13 @@ from sklearn.metrics import log_loss, roc_auc_score
 
 from src.core.constants import TARGET_COL
 from src.core.types import to_positive_probs
-from src.data.splitter import generate_grouped_cv_folds
-from src.models.registry import (
-    build_estimator,
-    get_model_family,
-    wrap_with_preprocessing,
+from src.data.cv import generate_grouped_cv_folds
+from src.models.builders import build_estimator, get_model_family
+from src.models.pipeline import wrap_with_preprocessing
+from src.models.search_spaces import (
+    HIDDEN_LAYER_MAP,
+    build_search_space,
+    resolve_best_params,
 )
 
 if TYPE_CHECKING:
@@ -24,76 +27,22 @@ if TYPE_CHECKING:
     from sklearn.base import BaseEstimator
 
     from src.core.config import TuningConfig
-    from src.core.types import FeatureSetType
+    from src.core.types import FeatureSetType, ScalerType
 
-_HIDDEN_LAYER_MAP: dict[str, tuple[int, ...]] = {
-    "64": (64,),
-    "64_32": (64, 32),
-    "128_64": (128, 64),
-}
-
-
-def build_search_space(
-    model_name: str,
-    trial: optuna.Trial,
-) -> dict[str, Any]:
-    """Sample trial hyperparameters and return resolved classifier kwargs."""
-    if model_name == "logistic_regression":
-        return {"C": trial.suggest_float("C", 1e-3, 1e2, log=True)}
-    if model_name in {"random_forest", "extra_trees"}:
-        return {
-            "n_estimators": trial.suggest_int("n_estimators", 200, 600),
-            "max_depth": trial.suggest_int("max_depth", 3, 16),
-            "min_samples_leaf": trial.suggest_int("min_samples_leaf", 1, 20),
-        }
-    if model_name in {"xgboost", "lightgbm"}:
-        return {
-            "learning_rate": trial.suggest_float("lr", 1e-2, 3e-1, log=True),
-            "max_depth": trial.suggest_int("max_depth", 3, 10),
-            "n_estimators": trial.suggest_int("n_estimators", 200, 600),
-        }
-    if model_name == "catboost":
-        return {
-            "learning_rate": trial.suggest_float("lr", 1e-2, 3e-1, log=True),
-            "depth": trial.suggest_int("depth", 3, 8),
-            "iterations": trial.suggest_int("iterations", 200, 600),
-        }
-    if model_name == "mlp":
-        hidden_choice = str(
-            trial.suggest_categorical("hidden_layer_sizes", ["64", "64_32", "128_64"])
-        )
-        return {
-            "hidden_layer_sizes": _HIDDEN_LAYER_MAP[hidden_choice],
-            "alpha": trial.suggest_float("alpha", 1e-5, 1e-1, log=True),
-        }
-    return {}
+__all__ = [
+    "HIDDEN_LAYER_MAP",
+    "build_search_space",
+    "resolve_best_params",
+    "tune_model",
+]
 
 
-def resolve_best_params(
-    model_name: str,
-    raw_study_params: dict[str, Any],
-) -> dict[str, Any]:
-    """Convert Optuna ``study.best_params`` to ``estimator.set_params`` kwargs."""
-    resolved = dict(raw_study_params)
-    if model_name in {"xgboost", "lightgbm", "catboost"} and "lr" in resolved:
-        resolved["learning_rate"] = resolved.pop("lr")
-    if model_name == "mlp" and "hidden_layer_sizes" in resolved:
-        choice = resolved["hidden_layer_sizes"]
-        if isinstance(choice, str):
-            resolved["hidden_layer_sizes"] = _HIDDEN_LAYER_MAP[choice]
-    return resolved
-
-
-def _score_predictions(
-    y_true: np.ndarray,
-    y_prob: np.ndarray,
-    metric: str,
-) -> float:
+def _score_predictions(y_true: np.ndarray, y_prob: np.ndarray, metric: str) -> float:
     if metric in {"auc", "roc_auc"}:
         return float(roc_auc_score(y_true, y_prob))
     if metric in {"neg_log_loss", "log_loss"}:
-        val = float(log_loss(y_true, y_prob, labels=[0, 1]))
-        return -val if metric == "neg_log_loss" else val
+        value = float(log_loss(y_true, y_prob, labels=[0, 1]))
+        return -value if metric == "neg_log_loss" else value
     raise ValueError(f"Unsupported tuning metric: {metric!r}")
 
 
@@ -109,6 +58,7 @@ def tune_model(
     inner_seed: int = 42,
     metric: str = "roc_auc",
     direction: Literal["minimize", "maximize"] = "maximize",
+    scaler: ScalerType = "standard",
 ) -> dict[str, Any]:
     """Tune one model on feature-hash-grouped inner CV and return resolved params."""
     if tuning_config is not None:
@@ -133,21 +83,19 @@ def tune_model(
             if clf_params:
                 estimator.set_params(**clf_params)
             pipeline = wrap_with_preprocessing(
-                estimator, feature_set, model_family=family
+                estimator, feature_set, model_family=family, scaler=scaler
             )
-            X_tr = df_train.iloc[tr_idx]
-            y_tr = y_all[tr_idx]
-            X_va = df_train.iloc[va_idx]
-            y_va = y_all[va_idx]
-            pipeline.fit(X_tr, y_tr)
-            y_prob = to_positive_probs(pipeline.predict_proba(X_va))
-            fold_scores.append(_score_predictions(y_va, y_prob, metric))
+            pipeline.fit(df_train.iloc[tr_idx], y_all[tr_idx])
+            y_prob = to_positive_probs(pipeline.predict_proba(df_train.iloc[va_idx]))
+            fold_scores.append(_score_predictions(y_all[va_idx], y_prob, metric))
         return float(np.mean(fold_scores))
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     sampler = optuna.samplers.TPESampler(seed=inner_seed)
     study = optuna.create_study(direction=direction, sampler=sampler)
+    t0 = time.perf_counter()
     study.optimize(objective, n_trials=n_trials)
+    wall_time_s = time.perf_counter() - t0
 
     best_params = resolve_best_params(model_name, study.best_params)
     return {
@@ -155,7 +103,12 @@ def tune_model(
         "best_params": best_params,
         "raw_best_params": dict(study.best_params),
         "best_score": float(study.best_value),
-        "n_trials": n_trials,
+        "n_trials_requested": n_trials,
+        "n_trials_completed": len(study.trials),
+        "wall_time_s": float(wall_time_s),
+        "study_direction": direction,
+        "metric": metric,
         "inner_folds": inner_folds,
         "inner_seed": inner_seed,
+        "n_tuning_rows": len(df_train),
     }
