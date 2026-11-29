@@ -11,6 +11,3 @@ mapie==1.6.0
 shap==0.54.1
 matplotlib==3.11.2
 seaborn==0.13.2
-pytest==9.2.0
-ruff==0.17.6
-mypy==2.4.1
