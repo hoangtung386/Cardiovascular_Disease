@@ -14,12 +14,14 @@ from src.core.config_schema import (
     CleanThresholds,
     ConformalConfig,
     DataConfig,
+    EnsembleConfig,
     LabelNoiseConfig,
     ModelsConfig,
     ModelSpec,
     MonotonicConfig,
     OutputsConfig,
     PitfallsConfig,
+    PreprocessingConfig,
     ProjectConfig,
     SignificanceConfig,
     SplitConfig,
@@ -38,6 +40,7 @@ if TYPE_CHECKING:
         FeatureSetType,
         ModelFamily,
         NoiseAction,
+        ScalerType,
         VariantName,
     )
 
@@ -50,12 +53,14 @@ __all__ = [
     "CleanThresholds",
     "ConformalConfig",
     "DataConfig",
+    "EnsembleConfig",
     "LabelNoiseConfig",
     "ModelSpec",
     "ModelsConfig",
     "MonotonicConfig",
     "OutputsConfig",
     "PitfallsConfig",
+    "PreprocessingConfig",
     "ProjectConfig",
     "SignificanceConfig",
     "SplitConfig",
@@ -64,6 +69,18 @@ __all__ = [
     "TuningConfig",
     "load_benchmark_config",
 ]
+
+_VALID_MODEL_FAMILIES = {"linear", "tree"}
+_VALID_SCALERS = {"standard", "robust", "none"}
+_VALID_CLEAN_MODES = {"absolute", "quantile"}
+_VALID_VARIANTS = {
+    "RAW",
+    "CLEAN",
+    "CLEAN_WIDE",
+    "CLEAN_REPAIR",
+    "CLEAN_QUANTILE_P4",
+    "CLEAN_STRICT_AHA",
+}
 
 
 def _parse_base_config(raw: dict[str, Any]) -> BaseConfig:
@@ -77,6 +94,7 @@ def _parse_base_config(raw: dict[str, Any]) -> BaseConfig:
         project=ProjectConfig(
             name=str(proj["name"]),
             random_seed=int(proj["random_seed"]),
+            strict_validity_checks=bool(proj.get("strict_validity_checks", True)),
         ),
         data=DataConfig(
             candidate_paths=tuple(str(p) for p in data["candidate_paths"]),
@@ -91,6 +109,9 @@ def _parse_base_config(raw: dict[str, Any]) -> BaseConfig:
             n_folds=int(splits["n_folds"]),
             seeds=tuple(int(s) for s in splits["seeds"]),
             cal_fraction_within_train=float(splits["cal_fraction_within_train"]),
+            conf_fraction_within_train=float(
+                splits.get("conf_fraction_within_train", 0.25)
+            ),
             manifest_path=Path(splits["manifest_path"]),
         ),
         subgroups=SubgroupConfig(
@@ -112,6 +133,7 @@ def _parse_base_config(raw: dict[str, Any]) -> BaseConfig:
             figures_p0_dir=Path(outputs["figures_p0_dir"]),
             data_card_path=Path(outputs["data_card_path"]),
             model_card_path=Path(outputs["model_card_path"]),
+            paper_dir=Path(outputs.get("paper_dir", "paper")),
         ),
     )
 
@@ -120,7 +142,7 @@ def _parse_models_config(raw: dict[str, Any]) -> ModelsConfig:
     model_specs: dict[str, ModelSpec] = {}
     for name, cfg in raw["models"].items():
         family = cast("ModelFamily", str(cfg["family"]))
-        if family not in {"linear", "tree"}:
+        if family not in _VALID_MODEL_FAMILIES:
             raise ValueError(f"Invalid model family {family!r} for {name!r}")
         model_specs[str(name)] = ModelSpec(
             name=str(name),
@@ -128,7 +150,42 @@ def _parse_models_config(raw: dict[str, Any]) -> ModelsConfig:
             family=family,
         )
 
+    ensembles: dict[str, EnsembleConfig] = {}
+    for name, cfg in raw.get("ensembles", {}).items():
+        members = tuple(str(m) for m in cfg.get("members", []))
+        unknown = [m for m in members if m not in model_specs]
+        if unknown:
+            raise ValueError(f"Ensemble {name!r} references unknown members {unknown}")
+        raw_weights = cfg.get("weights")
+        weights = (
+            tuple(float(w) for w in raw_weights) if raw_weights is not None else None
+        )
+        if weights is not None and len(weights) != len(members):
+            raise ValueError(
+                f"Ensemble {name!r} has {len(members)} members but "
+                f"{len(weights)} weights."
+            )
+        ensembles[str(name)] = EnsembleConfig(
+            enabled=bool(cfg.get("enabled", False)),
+            members=members,
+            weights=weights,
+        )
+
+    raw_prep = raw.get("preprocessing", {})
+    scaler = str(raw_prep.get("scaler", "standard"))
+    sensitivity = tuple(
+        str(s) for s in raw_prep.get("scaler_sensitivity", ["standard", "robust"])
+    )
+    if scaler not in _VALID_SCALERS:
+        raise ValueError(f"Invalid preprocessing.scaler={scaler!r}")
+    invalid_sensitivity = [s for s in sensitivity if s not in _VALID_SCALERS]
+    if invalid_sensitivity:
+        raise ValueError(
+            f"Invalid preprocessing.scaler_sensitivity={invalid_sensitivity}"
+        )
+
     opt = raw["tuning"]["optuna"]
+    tuning_raw = raw["tuning"]
     return ModelsConfig(
         variants=tuple(cast("VariantName", str(v)) for v in raw["variants"]),
         feature_sets=tuple(cast("FeatureSetType", str(f)) for f in raw["feature_sets"]),
@@ -139,7 +196,16 @@ def _parse_models_config(raw: dict[str, Any]) -> ModelsConfig:
             inner_seeds=tuple(int(s) for s in opt["inner_seeds"]),
             metric=str(opt["metric"]),
             direction=str(opt["direction"]),
+            tune_fraction=float(tuning_raw.get("tune_fraction", 0.20)),
+            nested_sensitivity_models=tuple(
+                str(m) for m in tuning_raw.get("nested_sensitivity_models", [])
+            ),
         ),
+        preprocessing=PreprocessingConfig(
+            scaler=cast("ScalerType", scaler),
+            scaler_sensitivity=cast("tuple[ScalerType, ...]", sensitivity),
+        ),
+        ensembles=ensembles,
     )
 
 
@@ -161,12 +227,34 @@ def _validate_benchmark_config(cfg: BenchmarkConfig) -> None:
             "cal_fraction_within_train must be in [0.05, 0.5], "
             f"got {cfg.base.splits.cal_fraction_within_train}"
         )
+    if not 0.05 <= cfg.base.splits.conf_fraction_within_train <= 0.5:
+        raise ValueError(
+            "conf_fraction_within_train must be in [0.05, 0.5], "
+            f"got {cfg.base.splits.conf_fraction_within_train}"
+        )
+    total_fraction = (
+        cfg.base.splits.cal_fraction_within_train
+        + cfg.base.splits.conf_fraction_within_train
+    )
+    if total_fraction >= 1.0:
+        raise ValueError(
+            "cal_fraction_within_train + conf_fraction_within_train must be < 1, "
+            f"got {total_fraction:.3f}"
+        )
     if cfg.base.splits.n_folds < 2:
         raise ValueError("splits.n_folds must be >= 2.")
     if not cfg.base.splits.seeds:
         raise ValueError("splits.seeds cannot be empty.")
+    if not 0.0 < cfg.models.tuning.tune_fraction < 1.0:
+        raise ValueError("tuning.tune_fraction must be in (0, 1).")
     if len(cfg.base.subgroups.age_bins) != len(cfg.base.subgroups.age_labels) + 1:
         raise ValueError("subgroups.age_bins must have len(age_labels) + 1 entries.")
+
+    unknown_variants = [v for v in cfg.models.variants if v not in _VALID_VARIANTS]
+    if unknown_variants:
+        raise ValueError(f"Unknown dataset variants: {unknown_variants}")
+    if cfg.models.variants and cfg.models.variants[0] not in {"RAW", "CLEAN"}:
+        raise ValueError("models.variants[0] must be a primary variant (RAW or CLEAN).")
 
     for target in cfg.conformal.coverage_targets:
         if not 0.0 < target < 1.0:
@@ -174,6 +262,13 @@ def _validate_benchmark_config(cfg: BenchmarkConfig) -> None:
     for risk in cfg.conformal.selective_risk_targets:
         if not 0.0 < risk < 1.0:
             raise ValueError(f"Selective risk target must be in (0, 1), got {risk}")
+    for coverage in cfg.conformal.selective_coverages:
+        if not 0.0 < coverage <= 1.0:
+            raise ValueError(
+                f"Selective coverage target must be in (0, 1], got {coverage}"
+            )
+    if cfg.conformal.mondrian_min_group_size < 2:
+        raise ValueError("mondrian.min_group_size must be >= 2.")
 
     if cfg.c3.monotonic_constraints.model not in cfg.models.models:
         raise ValueError(
@@ -233,12 +328,16 @@ def load_benchmark_config(
             allow_empty=bool(aps_raw["allow_empty"]),
         ),
         mondrian_enabled=bool(mondrian_raw["enabled"]),
+        mondrian_min_group_size=int(mondrian_raw.get("min_group_size", 50)),
         group_coverage_gap_target_pp=float(
             mondrian_raw["group_coverage_gap_target_pp"]
         ),
         cross_check_enabled=bool(cross_raw["enabled"]),
         cross_check_library=str(cross_raw["library"]),
         selective_risk_targets=tuple(float(r) for r in sel_raw["risk_targets"]),
+        selective_coverages=tuple(
+            float(c) for c in sel_raw.get("coverages", [0.5, 0.7, 0.8, 0.9, 1.0])
+        ),
     )
 
     mono_raw = raw_c3["monotonic_constraints"]

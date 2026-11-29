@@ -9,13 +9,23 @@ import numpy as np
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike, NDArray
 
-FeatureSetType = Literal["raw_only", "engineered"]
+FeatureSetType = Literal["raw_only", "engineered", "engineered_extended"]
 ModelFamily = Literal["linear", "tree"]
-VariantName = Literal["RAW", "CLEAN"]
+VariantName = Literal[
+    "RAW",
+    "CLEAN",
+    "CLEAN_WIDE",
+    "CLEAN_REPAIR",
+    "CLEAN_QUANTILE_P4",
+    "CLEAN_STRICT_AHA",
+]
 ConformalMethod = Literal["LAC", "APS"]
 NoiseAction = Literal["reweight", "prune"]
 BinningStrategy = Literal["uniform", "adaptive"]
 CalibrationMethodName = Literal["platt", "isotonic", "temperature", "beta"]
+ConfidenceMethod = Literal["max_prob", "margin", "entropy", "neg_set_size", "random"]
+ScalerType = Literal["standard", "robust", "none"]
+CleanMode = Literal["absolute", "quantile"]
 
 _BINARY_NUM_CLASSES = 2
 

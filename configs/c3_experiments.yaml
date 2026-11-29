@@ -12,6 +12,9 @@ monotonic_constraints:
     - bmi
     - map_bp
     - pulse_pressure
+    - smoke
+    - bp_stage
+    - metabolic_load
   decreasing:
     - active
 

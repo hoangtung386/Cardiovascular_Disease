@@ -2,6 +2,7 @@
 clean_primary:
   name: CLEAN
   description: "Strict physiological plausibility filter (pure exclusion, no heuristic repair)"
+  mode: absolute
   ap_hi_min: 70
   ap_hi_max: 240
   ap_lo_min: 40
@@ -16,6 +17,7 @@ clean_primary:
 sensitivity_variants:
   - name: CLEAN_WIDE
     description: "Wider clinical bounds without pulse-pressure floor"
+    mode: absolute
     ap_hi_min: 60
     ap_hi_max: 250
     ap_lo_min: 30
@@ -29,6 +31,7 @@ sensitivity_variants:
 
   - name: CLEAN_REPAIR
     description: "Conservative typo repair (extra/missing zero, plausible BP swap) then primary bounds"
+    mode: absolute
     ap_hi_min: 70
     ap_hi_max: 240
     ap_lo_min: 40
@@ -40,3 +43,28 @@ sensitivity_variants:
     weight_min: 30.0
     weight_max: 200.0
     apply_conservative_repair: true
+
+  - name: CLEAN_STRICT_AHA
+    description: "AHA stage-1-ish strict SBP 90-180 / DBP 60-120 robustness check"
+    mode: absolute
+    ap_hi_min: 90
+    ap_hi_max: 180
+    ap_lo_min: 60
+    ap_lo_max: 120
+    require_ap_hi_gt_ap_lo: true
+    min_pulse_pressure: 10
+    height_min: 120
+    height_max: 220
+    weight_min: 30.0
+    weight_max: 200.0
+
+  - name: CLEAN_QUANTILE_P4
+    description: "Quantile bounds (2.5/97.5 BP, 1/99 anthropometrics) computed once on RAW"
+    mode: quantile
+    quantiles:
+      ap_hi: [0.025, 0.975]
+      ap_lo: [0.025, 0.975]
+      height: [0.01, 0.99]
+      weight: [0.01, 0.99]
+    require_ap_hi_gt_ap_lo: true
+    min_pulse_pressure: 10
