@@ -1,12 +1,21 @@
 {
   "provenance": {
-    "timestamp_utc": "2026-11-28T16:13:24.313587+00:00",
-    "git_hash": "b80a09e",
+    "timestamp_utc": "2026-11-29T09:01:12.036848+00:00",
+    "git_hash": "878df7f",
+    "git_dirty": true,
     "seed": 42,
-    "config_hash": "29d3acbf7050"
+    "config_hash": "2aa3af7349eb"
   },
   "anomaly_summary": {
     "n_rows_original": 70000,
+    "n_cols_original": 13,
+    "n_nulls_original": 0,
+    "target_balance": {
+      "n_negative": 35021,
+      "n_positive": 34979,
+      "negative_pct": 50.03,
+      "positive_pct": 49.97
+    },
     "exact_duplicates_with_id": 0,
     "exact_duplicates_without_id": 24,
     "feature_duplicates_without_id_or_target": 41,
@@ -17,15 +26,34 @@
     "ap_hi_lt_ap_lo_total": 1234,
     "ap_hi_lt_ap_lo_breakdown": {
       "ap_lo_ge_1000_extra_zero_typo": 921,
-      "ap_hi_1_to_25_missing_zero_typo": 176,
+      "ap_hi_1_to_25_missing_zero_typo": 174,
       "negative_or_zero_bp": 7,
-      "plausible_swapped_bp": 100
+      "plausible_swapped_bp": 100,
+      "other_ap_hi_lt_ap_lo": 32
     },
     "ap_hi_eq_ap_lo": 2,
-    "ap_hi_outside_70_240": 229,
-    "ap_lo_outside_40_150": 1034,
-    "height_outside_120_220": 53,
-    "weight_outside_30_200": 7,
+    "thresholds_used": {
+      "ap_hi": [
+        70,
+        240
+      ],
+      "ap_lo": [
+        40,
+        150
+      ],
+      "height": [
+        120,
+        220
+      ],
+      "weight": [
+        30.0,
+        200.0
+      ]
+    },
+    "ap_hi_outside_bounds": 229,
+    "ap_lo_outside_bounds": 1034,
+    "height_outside_bounds": 53,
+    "weight_outside_bounds": 7,
     "bmi_outside_12_60": 74
   },
   "manifest_summary": {

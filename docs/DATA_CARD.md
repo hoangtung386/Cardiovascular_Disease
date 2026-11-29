@@ -14,13 +14,16 @@
 - `ap_hi <= 0`: `7` rows
 - `ap_lo <= 0`: `22` rows
 - `ap_hi == ap_lo`: `2` rows
-- `ap_hi < ap_lo`: `1234` rows:
-  - `ap_lo >= 1000` (extra-zero typo): `921`
-  - `ap_hi in [1, 25]` (missing-zero typo): `176`
-  - Plausible systolic/diastolic swaps: `100`
+- `ap_hi < ap_lo` (mutually exclusive decomposition): `1234` rows:
   - Negative or zero BP: `7`
+  - `ap_lo >= 1000` (extra-zero typo): `921`
+  - `ap_hi in [1, 25]` (missing-zero typo): `174`
+  - Plausible systolic/diastolic swaps: `100`
+  - Other `ap_hi < ap_lo` anomalies: `32`
+- `ap_hi` outside `[70, 240]` mmHg: `229`
+- `ap_lo` outside `[40, 150]` mmHg: `1034`
 - Height outside `[120, 220]` cm: `53`
-- Weight outside `[30, 200]` kg: `7`
+- Weight outside `[30.0, 200.0]` kg: `7`
 - Derived BMI outside `[12, 60]`: `74`
 
 ## 3. Variant & Threshold Sensitivity Analysis

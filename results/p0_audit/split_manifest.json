@@ -1,9 +1,10 @@
 {
   "provenance": {
-    "timestamp_utc": "2026-11-28T16:13:22.568544+00:00",
-    "git_hash": "b80a09e",
+    "timestamp_utc": "2026-11-29T09:01:10.498059+00:00",
+    "git_hash": "878df7f",
+    "git_dirty": true,
     "seed": 42,
-    "config_hash": "22d99935a357"
+    "config_hash": "2aa3af7349eb"
   },
   "seed": 42,
   "actual_test_fraction": 0.150023,
