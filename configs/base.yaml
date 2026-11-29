@@ -2,6 +2,7 @@
 project:
   name: cvd-risk-prediction-benchmark
   random_seed: 42
+  strict_validity_checks: true
 
 data:
   candidate_paths:
@@ -29,7 +30,8 @@ splits:
   test_size: 0.15
   n_folds: 5
   seeds: [42, 101, 202, 303, 404]
-  cal_fraction_within_train: 0.25
+  cal_fraction_within_train: 0.20
+  conf_fraction_within_train: 0.25
   manifest_path: results/p0_audit/split_manifest.json
 
 subgroups:
@@ -54,3 +56,4 @@ outputs:
   figures_p0_dir: figures/p0
   data_card_path: docs/DATA_CARD.md
   model_card_path: docs/MODEL_CARD.md
+  paper_dir: paper

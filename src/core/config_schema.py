@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from typing import TYPE_CHECKING, Any
+from dataclasses import asdict, dataclass, field
+from typing import TYPE_CHECKING, Any, cast
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -11,20 +11,23 @@ if TYPE_CHECKING:
     from src.core.types import (
         BinningStrategy,
         CalibrationMethodName,
+        CleanMode,
         ConformalMethod,
         FeatureSetType,
         ModelFamily,
         NoiseAction,
+        ScalerType,
         VariantName,
     )
 
 
 @dataclass(frozen=True)
 class ProjectConfig:
-    """Top-level project identity and primary seed."""
+    """Top-level project identity, primary seed, and strict-check switch."""
 
     name: str
     random_seed: int
+    strict_validity_checks: bool = True
 
 
 @dataclass(frozen=True)
@@ -41,12 +44,13 @@ class DataConfig:
 
 @dataclass(frozen=True)
 class SplitConfig:
-    """Holdout, repeated CV, and calibration split parameters."""
+    """Holdout, repeated CV, and calibration/conformal split parameters."""
 
     test_size: float
     n_folds: int
     seeds: tuple[int, ...]
     cal_fraction_within_train: float
+    conf_fraction_within_train: float
     manifest_path: Path
 
 
@@ -76,6 +80,7 @@ class OutputsConfig:
     figures_p0_dir: Path
     data_card_path: Path
     model_card_path: Path
+    paper_dir: Path
 
 
 @dataclass(frozen=True)
@@ -91,10 +96,16 @@ class BaseConfig:
 
 @dataclass(frozen=True)
 class CleanThresholds:
-    """Physiological plausibility bounds defining a CLEAN dataset variant."""
+    """Physiological plausibility bounds defining one dataset variant.
+
+    ``mode="absolute"`` uses the fixed clinical bounds; ``mode="quantile"`` resolves
+    per-column ``(lower, upper)`` quantiles on the deduplicated RAW cohort.
+    """
 
     name: str = "CLEAN"
     description: str = "Strict physiological plausibility filter (pure exclusion)"
+    mode: CleanMode = "absolute"
+    quantiles: tuple[tuple[str, float, float], ...] = ()
     ap_hi_min: int = 70
     ap_hi_max: int = 240
     ap_lo_min: int = 40
@@ -109,10 +120,29 @@ class CleanThresholds:
 
     @classmethod
     def from_dict(cls, cfg: dict[str, Any]) -> CleanThresholds:
-        """Instantiate CleanThresholds from a YAML dictionary."""
+        """Instantiate ``CleanThresholds`` from a YAML dictionary."""
+        raw_quantiles = cfg.get("quantiles", {}) or {}
+        parsed_quantiles: list[tuple[str, float, float]] = []
+        for column, bounds in raw_quantiles.items():
+            if len(bounds) != 2:
+                raise ValueError(
+                    f"quantiles[{column!r}] must be a [low, high] pair, got {bounds!r}"
+                )
+            parsed_quantiles.append((str(column), float(bounds[0]), float(bounds[1])))
+
+        mode = str(cfg.get("mode", "absolute"))
+        if mode not in {"absolute", "quantile"}:
+            raise ValueError(f"Unsupported clean mode: {mode!r}")
+        if mode == "quantile" and not parsed_quantiles:
+            raise ValueError(
+                f"Variant {cfg.get('name', '?')!r} uses mode=quantile without bounds."
+            )
+
         return cls(
             name=str(cfg.get("name", "CLEAN")),
             description=str(cfg.get("description", "")),
+            mode=cast("CleanMode", mode),
+            quantiles=tuple(parsed_quantiles),
             ap_hi_min=int(cfg.get("ap_hi_min", 70)),
             ap_hi_max=int(cfg.get("ap_hi_max", 240)),
             ap_lo_min=int(cfg.get("ap_lo_min", 40)),
@@ -145,14 +175,33 @@ class ModelSpec:
 
 
 @dataclass(frozen=True)
+class PreprocessingConfig:
+    """Numeric scaling strategy shared across linear-family models."""
+
+    scaler: ScalerType = "standard"
+    scaler_sensitivity: tuple[ScalerType, ...] = ("standard", "robust")
+
+
+@dataclass(frozen=True)
+class EnsembleConfig:
+    """Declarative soft-voting ensemble specification."""
+
+    enabled: bool
+    members: tuple[str, ...]
+    weights: tuple[float, ...] | None = None
+
+
+@dataclass(frozen=True)
 class TuningConfig:
-    """Shared Optuna inner-CV tuning budget."""
+    """Shared Optuna inner-CV tuning budget and leakage-safe split policy."""
 
     n_trials: int
     inner_folds: int
     inner_seeds: tuple[int, ...]
     metric: str
     direction: str
+    tune_fraction: float = 0.20
+    nested_sensitivity_models: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -163,10 +212,20 @@ class ModelsConfig:
     feature_sets: tuple[FeatureSetType, ...]
     models: dict[str, ModelSpec]
     tuning: TuningConfig
+    preprocessing: PreprocessingConfig = field(default_factory=PreprocessingConfig)
+    ensembles: dict[str, EnsembleConfig] = field(default_factory=dict)
 
     def enabled_model_names(self) -> list[str]:
-        """Return enabled model names in config declaration order."""
+        """Return enabled single-model names in config declaration order."""
         return [name for name, spec in self.models.items() if spec.enabled]
+
+    def enabled_ensemble_names(self) -> list[str]:
+        """Return enabled ensemble names in config declaration order."""
+        return [name for name, spec in self.ensembles.items() if spec.enabled]
+
+    def all_enabled_estimator_names(self) -> list[str]:
+        """Return enabled singles followed by enabled ensembles."""
+        return [*self.enabled_model_names(), *self.enabled_ensemble_names()]
 
 
 @dataclass(frozen=True)
@@ -196,10 +255,12 @@ class ConformalConfig:
     methods: tuple[ConformalMethod, ...]
     aps: APSConfig
     mondrian_enabled: bool
+    mondrian_min_group_size: int
     group_coverage_gap_target_pp: float
     cross_check_enabled: bool
     cross_check_library: str
     selective_risk_targets: tuple[float, ...]
+    selective_coverages: tuple[float, ...]
 
 
 @dataclass(frozen=True)
