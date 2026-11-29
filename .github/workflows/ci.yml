@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "upgrade/**"]
+  pull_request:
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: uv sync --frozen --all-groups
+      - name: Lint and format
+        run: make lint
+      - name: Static types
+        run: make typecheck
+      - name: Tests (data-dependent tests skip without the Kaggle CSV)
+        run: make test
