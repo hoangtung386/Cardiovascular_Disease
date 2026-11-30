@@ -59,7 +59,7 @@ _EQUIVALENCE_MARGIN = 0.005
 
 
 def _load_tuned_params(
-    cfg: BenchmarkConfig, variant: str
+    cfg: BenchmarkConfig, variant: str, feature_set: FeatureSetType
 ) -> tuple[dict[str, Any], str]:
     """Load P1-tuned LightGBM params when available; otherwise use defaults."""
     path = Path(cfg.base.outputs.p1_dir) / "p1_tuned_params.json"
@@ -67,11 +67,10 @@ def _load_tuned_params(
         return {}, "defaults (p1_tuned_params.json missing)"
     payload = json.loads(path.read_text(encoding="utf-8"))
     tuned = payload.get("tuned_models", {})
-    for feature_set in ("engineered_extended", "engineered"):
-        key = f"{variant}__{feature_set}__lightgbm"
-        if key in tuned:
-            return dict(tuned[key]["best_params"]), f"{path.name}:{key}"
-    return {}, "defaults (no matching tuned entry)"
+    key = f"{variant}__{feature_set}__lightgbm"
+    if key in tuned:
+        return dict(tuned[key]["best_params"]), f"{path.name}:{key}"
+    return {}, f"defaults (no tuned params for {key})"
 
 
 def _known_conflict_mask(df: pd.DataFrame) -> np.ndarray:
@@ -106,7 +105,7 @@ def run_p5_c3_ablations(
     dev_df = load_dev_cohort(cfg, "CLEAN", data_path=data_path)
     y_all = dev_df[TARGET_COL].to_numpy(dtype=np.int64)
     folds = generate_repeated_cv_splits(dev_df, n_folds=n_folds, seeds=active_seeds)
-    tuned_params, params_source = _load_tuned_params(cfg, "CLEAN")
+    tuned_params, params_source = _load_tuned_params(cfg, "CLEAN", feature_set)
 
     records: list[dict[str, Any]] = []
     conflict_flags: list[np.ndarray] = []

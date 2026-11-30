@@ -200,7 +200,7 @@ def run_p4_conformal(
                                 seed=seed,
                                 fold_idx=fold_idx,
                                 target_cov=target_cov,
-                                method=method,
+                                method="LAC",
                                 y_conf=y_conf,
                                 prob_conf=prob_conf,
                                 y_val=y_val,
@@ -216,18 +216,21 @@ def run_p4_conformal(
                                 seed=seed,
                                 fold_idx=fold_idx,
                                 target_cov=target_cov,
-                                method=method,
                                 y_conf=y_conf,
                                 prob_conf=prob_conf,
                                 y_val=y_val,
                                 prob_val=prob_val,
                                 split_sets=split_sets,
+                                min_group_size=cfg.conformal.mondrian_min_group_size,
                             )
 
                 lac_sets = conformal_predict_sets(
                     prob_val,
                     q_hat=calibrate_quantile(
-                        y_conf, prob_conf, method="LAC", alpha=0.10
+                        y_conf,
+                        prob_conf,
+                        method="LAC",
+                        alpha=1.0 - cfg.conformal.coverage_targets[0],
                     ),
                     method="LAC",
                 )
@@ -262,7 +265,7 @@ def run_p4_conformal(
                             variant=variant,
                             seed=seed,
                             fold=fold_idx,
-                            method=method,
+                            method="LAC",
                             aurc=compute_aurc(curve),
                         )
                     )

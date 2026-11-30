@@ -7,6 +7,7 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 
 from src.uncertainty.mondrian import (
+    class_conditional_lac_conformal,
     fit_mondrian_quantiles,
     mondrian_conformal,
 )
@@ -167,3 +168,31 @@ def test_mondrian_fallback_error_mode_raises() -> None:
             min_group_size=50,
             fallback="error",
         )
+
+
+def test_label_conditional_lac_uses_candidate_class_quantiles() -> None:
+    """Test labels must not select one quantile for every class in the set."""
+    y_cal = np.array([0] * 4 + [1] * 4, dtype=np.int64)
+    prob_cal = np.array(
+        [
+            [0.9, 0.1],
+            [0.8, 0.2],
+            [0.7, 0.3],
+            [0.6, 0.4],
+            [0.9, 0.1],
+            [0.8, 0.2],
+            [0.7, 0.3],
+            [0.6, 0.4],
+        ],
+        dtype=np.float64,
+    )
+    result = class_conditional_lac_conformal(
+        y_cal=y_cal,
+        y_prob_cal=prob_cal,
+        y_test=np.array([1]),
+        y_prob_test=np.array([[0.4, 0.6]]),
+        alpha=0.25,
+    )
+    assert result["per_group_q_hat"][0] == pytest.approx(0.4)
+    assert result["per_group_q_hat"][1] == pytest.approx(0.9)
+    assert result["prediction_sets"] == [{1}]

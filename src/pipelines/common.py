@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from src.data.loader import load_raw_dataset
@@ -14,8 +15,6 @@ from src.data.splitter import (
 from src.data.variants import build_variant_dataframe
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     import pandas as pd
 
     from src.core.config import BenchmarkConfig, CleanThresholds
@@ -23,11 +22,26 @@ if TYPE_CHECKING:
 
 __all__ = [
     "assert_cal_conf_disjoint",
+    "assert_holdout_available",
     "load_dev_and_locked_test",
     "load_dev_cohort",
     "split_fit_cal_conf",
     "variant_threshold_map",
 ]
+
+
+def assert_holdout_available(cfg: BenchmarkConfig) -> None:
+    """Prevent reusing or relocking a final test set after P8 has started."""
+    p8_dir = Path(cfg.base.outputs.p8_dir)
+    if (
+        (p8_dir / ".holdout_started").exists()
+        or (p8_dir / "p8_holdout_summary.json").exists()
+        or any(p8_dir.glob("p8_*"))
+    ):
+        raise RuntimeError(
+            "The locked holdout has already been consumed or a P8 run was started; "
+            "do not rerun P0/P8 or replace the split manifest."
+        )
 
 
 def variant_threshold_map(cfg: BenchmarkConfig) -> dict[str, CleanThresholds]:

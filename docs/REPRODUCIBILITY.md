@@ -38,6 +38,12 @@ python -m src.cli verify-results
 locked holdout is a one-shot resource and must be consumed explicitly with
 `make paper` (P8 → manifest → verify).
 
+P8 is a strict gate: it requires non-empty P0-P7 artifacts produced with the same
+configuration and Git state, and a tuned P1 run covering the configured variants,
+features, models, seeds, folds, and scaler sensitivity. It fails before reading the
+dataset's locked test rows if any prerequisite is missing or stale. Once a P8 run
+starts, a lock prevents rerunning P8 or regenerating the holdout with P0.
+
 ## 4. Holdout policy
 
 - 15% test rows are locked before any preprocessing, by an 11-feature hash manifest.
@@ -45,6 +51,11 @@ locked holdout is a one-shot resource and must be consumed explicitly with
 - P8 requires `--confirm-holdout`, re-verifies the RAW manifest fingerprint, and is
   the only phase that reads the test cohort.
 - Never tune, calibrate, select features, or choose a conformal quantile on test.
+- `python -m src.cli all` runs P0-P7 only. Run P8 separately with explicit
+  confirmation after reviewing the completed upstream artifacts.
+- `all` and `make all` run tuned P1 with scaler sensitivity by default. Use
+  `--no-tune` or `--no-scaler-sensitivity` only for exploratory runs, which P8 will
+  reject.
 
 ## 5. Split contract inside each dev fold
 

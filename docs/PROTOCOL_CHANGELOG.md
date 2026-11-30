@@ -4,6 +4,25 @@ Every change that alters the evaluation protocol is recorded here with date, sco
 and commit hash. Results produced before a protocol change must not be compared
 directly with results produced after it.
 
+## 2026-11-30 — phase integrity and fail-fast holdout gate
+
+**Scope:** correctness fixes found in the pre-run audit; no model training performed.
+
+- P2 now summarizes repeated CV by seed clusters and compares seed-level means rather
+  than incorrectly pairing fold numbers from different split protocols. If
+  `imbalanced-learn` is absent, its audit row is named and described as random
+  oversampling, not SMOTE.
+- P3 subgroup reliability figures retain both RAW and CLEAN curves instead of
+  overwriting one variant.
+- P4 selective curves are labelled as LAC, and label-conditional LAC uses a
+  candidate-class-specific quantile rather than using the known evaluation label to
+  choose one threshold for the entire prediction set.
+- P5 only uses tuned parameters belonging to the requested feature set.
+- P8 now fails before test-set access unless P0-P7 artifacts, provenance, and the
+  complete tuned P1 plan are present. A persistent start marker prevents a second
+  P8 attempt or P0 holdout regeneration. `all` consistently stops at P7; P8 remains
+  an explicitly confirmed separate command.
+
 ## 2026-11-29 — validity refactor (pre-P1 re-run)
 
 **Scope:** repository-wide refactor implementing the blocker items V1–V4 plus the

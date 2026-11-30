@@ -92,20 +92,19 @@ def plot_p3_subgroup_reliability(
     curves_by_axis: dict[str, dict[str, ReliabilityCurve]],
     figures_dir: Path,
 ) -> str:
-    """Plot reliability curves per subgroup for the primary calibrated model."""
-    axes_order = ["sex", "age_band", "bp_group"]
-    present = [axis for axis in axes_order if axis in curves_by_axis]
-    if not present:
+    """Plot reliability curves per variant and subgroup axis."""
+    entries = list(curves_by_axis.items())
+    if not entries:
         fig, ax = plt.subplots(figsize=(5.0, 4.0), dpi=300)
         ax.text(0.5, 0.5, "No subgroup reliability data", ha="center", va="center")
         return save_figure(fig, figures_dir / "p3_subgroup_reliability.png")
 
     fig, axes = plt.subplots(
-        1, len(present), figsize=(4.6 * len(present), 4.4), dpi=300, squeeze=False
+        1, len(entries), figsize=(4.6 * len(entries), 4.4), dpi=300, squeeze=False
     )
-    for ax, axis in zip(axes[0], present, strict=True):
+    for ax, (axis, curves) in zip(axes[0], entries, strict=True):
         ax.plot([0, 1], [0, 1], "k--", linewidth=0.9)
-        for group, points in curves_by_axis[axis].items():
+        for group, points in curves.items():
             _draw_reliability(ax, points, group)
         ax.set_title(f"Reliability by {axis}")
         ax.set_xlabel("Predicted probability")

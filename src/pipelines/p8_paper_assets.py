@@ -11,10 +11,11 @@ import pandas as pd
 
 from src.core.config import load_benchmark_config
 from src.core.constants import TARGET_COL
-from src.core.io import save_dataframe_csv, save_json_with_provenance
+from src.core.io import get_git_hash, save_dataframe_csv, save_json_with_provenance
 from src.core.logging import get_logger
 from src.core.seeding import set_global_seed
 from src.core.types import to_binary_prob_matrix
+from src.data.loader import resolve_data_path
 from src.data.splitter import load_split_manifest, verify_manifest_hashes
 from src.evaluation.clinical_utility import decision_curve
 from src.evaluation.metrics import compute_classification_metrics
@@ -25,6 +26,7 @@ from src.evaluation.subgroups import (
 from src.models.registry import fit_and_predict_timed
 from src.pipelines.common import (
     assert_cal_conf_disjoint,
+    assert_holdout_available,
     load_dev_and_locked_test,
     split_fit_cal_conf,
 )
@@ -38,6 +40,7 @@ from src.pipelines.p8_helpers import (
     max_coverage_gap_pp,
     pairwise_tests,
     select_candidates,
+    validate_p8_prerequisites,
 )
 from src.reporting.manifest import build_run_manifest
 from src.reporting.model_card import render_model_card
@@ -72,15 +75,78 @@ def run_p8_paper_assets(
             "Holdout evaluation requires --confirm-holdout; "
             "this is a one-shot resource."
         )
+    if n_bootstrap < 1:
+        raise ValueError(f"n_bootstrap must be positive, got {n_bootstrap}.")
 
     cfg = config or load_benchmark_config(config_dir=config_dir)
+    assert_holdout_available(cfg)
+    completed_phases = validate_p8_prerequisites(cfg)
     seed = cfg.base.project.random_seed
     set_global_seed(seed)
     manifest = load_split_manifest(cfg.base.splits.manifest_path)
-    raw_dev, raw_test = load_dev_and_locked_test(cfg, "RAW", data_path=data_path)
-    verify_manifest_hashes(raw_dev, raw_test, manifest)
     selected = select_candidates(cfg, candidates)
     tuned_params = load_p1_tuned_params(cfg)
+    if not selected:
+        raise ValueError("P8 requires at least one candidate model.")
+
+    allowed_variants = {
+        "RAW",
+        "CLEAN",
+        *(spec.name for spec in cfg.thresholds.sensitivity_variants),
+    }
+    enabled_models = set(cfg.models.all_enabled_estimator_names())
+    candidate_keys: set[tuple[str, str, str]] = set()
+    candidate_pipelines: dict[tuple[str, str, str], Any] = {}
+    for candidate in selected:
+        variant = candidate["variant"]
+        feature_set = candidate["feature_set"]
+        model_name = candidate["model"]
+        key = (variant, feature_set, model_name)
+        if key in candidate_keys:
+            raise ValueError(f"Duplicate P8 candidate: {key}")
+        candidate_keys.add(key)
+        if variant not in allowed_variants:
+            raise ValueError(f"Unsupported P8 dataset variant: {variant!r}")
+        if feature_set not in cfg.models.feature_sets:
+            raise ValueError(f"Unsupported P8 feature set: {feature_set!r}")
+        if model_name not in enabled_models:
+            raise ValueError(f"Unknown or disabled P8 model: {model_name!r}")
+        candidate_pipelines[key] = build_candidate_pipeline(
+            cfg,
+            model_name,
+            cast("FeatureSetType", feature_set),
+            seed=seed,
+            variant=variant,
+            tuned_params=tuned_params,
+        )
+
+    resolve_data_path(
+        explicit_path=data_path,
+        candidate_paths=cfg.base.data.candidate_paths,
+        kaggle_glob=cfg.base.data.kaggle_glob,
+    )
+    p8_dir = Path(cfg.base.outputs.p8_dir)
+    p8_dir.mkdir(parents=True, exist_ok=True)
+    holdout_lock = p8_dir / ".holdout_started"
+    try:
+        with holdout_lock.open("x", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "status": "started",
+                    "git_hash": get_git_hash(),
+                    "candidates": selected,
+                },
+                handle,
+                indent=2,
+            )
+    except FileExistsError as exc:
+        raise RuntimeError(
+            f"The locked holdout has already been consumed or a P8 run started: "
+            f"{holdout_lock}"
+        ) from exc
+
+    raw_dev, raw_test = load_dev_and_locked_test(cfg, "RAW", data_path=data_path)
+    verify_manifest_hashes(raw_dev, raw_test, manifest)
 
     dev_cache: dict[str, tuple[pd.DataFrame, pd.DataFrame]] = {}
     holdout_rows: list[dict[str, Any]] = []
@@ -110,14 +176,7 @@ def run_p8_paper_assets(
         y_conf = conf_df[TARGET_COL].to_numpy(dtype=np.int64)
         y_test = test_df[TARGET_COL].to_numpy(dtype=np.int64)
 
-        pipeline = build_candidate_pipeline(
-            cfg,
-            model_name,
-            feature_set,
-            seed=seed,
-            variant=variant,
-            tuned_params=tuned_params,
-        )
+        pipeline = candidate_pipelines[(variant, feature_set, model_name)]
         prob_test_raw, train_time, infer_time = fit_and_predict_timed(
             pipeline, fit_df, y_fit, test_df
         )
@@ -194,7 +253,6 @@ def run_p8_paper_assets(
     pairwise_df = pairwise_tests(prediction_cache)
     calibration_df = _calibration_subset(holdout_df)
 
-    p8_dir = Path(cfg.base.outputs.p8_dir)
     _save_p8_frames(
         p8_dir,
         holdout_df=holdout_df,
@@ -249,10 +307,22 @@ def run_p8_paper_assets(
     )
 
     run_manifest = build_run_manifest(
-        cfg, data_path=data_path, phases=_completed_phases(cfg)
+        cfg, data_path=data_path, phases=[*completed_phases, "p8"]
     )
     manifest_path.write_text(
         json.dumps(run_manifest, indent=2, default=str), encoding="utf-8"
+    )
+    holdout_lock.write_text(
+        json.dumps(
+            {
+                "status": "completed",
+                "git_hash": run_manifest["git_hash"],
+                "candidates": selected,
+                "summary": str(p8_dir / "p8_holdout_summary.json"),
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
     )
     logger.info("Phase P8 paper assets & Model Card saved to %s", p8_dir)
     return payload
@@ -373,11 +443,3 @@ def _stretch_hypotheses(
         "mondrian_coverage_gap_pp": gap_pp,
         "coverage_gap_lt_2pp": gap_pp < cfg.conformal.group_coverage_gap_target_pp,
     }
-
-
-def _completed_phases(cfg: BenchmarkConfig) -> list[str]:
-    return [
-        f"p{index}"
-        for index in range(9)
-        if Path(getattr(cfg.base.outputs, f"p{index}_dir")).is_dir()
-    ]

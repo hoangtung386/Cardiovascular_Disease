@@ -10,6 +10,7 @@ import numpy as np
 from src.core.types import ensure_binary_labels, to_binary_prob_matrix
 from src.uncertainty.conformal import (
     calibrate_quantile,
+    class_conditional_lac_prediction_sets,
     conformal_predict_sets_per_row,
     evaluate_prediction_sets,
 )
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "MondrianQuantiles",
+    "class_conditional_lac_conformal",
     "fit_mondrian_quantiles",
     "mondrian_conformal",
     "predict_mondrian_sets",
@@ -205,5 +207,59 @@ def mondrian_conformal(
         "metrics": metrics,
         "per_group_metrics": per_group_metrics,
         "coverage_gap": coverage_gap,
+        "prediction_sets": prediction_sets,
+    }
+
+
+def class_conditional_lac_conformal(
+    *,
+    y_cal: ArrayLike,
+    y_prob_cal: ArrayLike,
+    y_test: ArrayLike,
+    y_prob_test: ArrayLike,
+    alpha: float,
+    min_group_size: int = 2,
+) -> dict[str, Any]:
+    """Evaluate label-conditional LAC using candidate-class-specific quantiles."""
+    labels_test = ensure_binary_labels(y_test)
+    prediction_sets, q_by_class, n_by_class, status_by_class = (
+        class_conditional_lac_prediction_sets(
+            y_cal,
+            y_prob_cal,
+            y_prob_test,
+            alpha=alpha,
+            min_group_size=min_group_size,
+        )
+    )
+    metrics = evaluate_prediction_sets(labels_test, prediction_sets)
+    per_class_metrics: dict[str, dict[str, float]] = {}
+    target_coverage = 1.0 - alpha
+    for class_index in (0, 1):
+        mask = labels_test == class_index
+        class_metrics = evaluate_prediction_sets(
+            labels_test[mask],
+            [prediction_sets[i] for i in np.flatnonzero(mask)],
+        )
+        class_metrics["coverage_gap_vs_target"] = (
+            class_metrics["coverage"] - target_coverage
+        )
+        class_metrics["set_size_delta_vs_marginal"] = (
+            class_metrics["mean_set_size"] - metrics["mean_set_size"]
+        )
+        per_class_metrics[str(class_index)] = class_metrics
+
+    class_coverages = [item["coverage"] for item in per_class_metrics.values()]
+    return {
+        "marginal_q_hat": None,
+        "per_group_q_hat": q_by_class,
+        "per_group_status": status_by_class,
+        "per_group_n_cal": n_by_class,
+        "metrics": metrics,
+        "per_group_metrics": per_class_metrics,
+        "coverage_gap": (
+            float(max(class_coverages) - min(class_coverages))
+            if class_coverages
+            else 0.0
+        ),
         "prediction_sets": prediction_sets,
     }

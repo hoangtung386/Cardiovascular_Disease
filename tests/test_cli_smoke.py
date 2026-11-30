@@ -7,8 +7,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
+import yaml
 
 from src.cli import main
+from src.pipelines.p2_helpers import smote_is_available
 
 
 def _write_synthetic_csv(path: Path, n: int = 400, seed: int = 42) -> None:
@@ -97,9 +100,18 @@ def _write_temp_config_dir(tmp_path: Path) -> Path:
     ):
         src_text = Path("configs", fname).read_text(encoding="utf-8")
         if fname == "models.yaml":
-            src_text = src_text.replace("n_trials: 20", "n_trials: 3").replace(
-                "inner_folds: 5", "inner_folds: 3"
-            )
+            model_config = yaml.safe_load(src_text)
+            model_config["variants"] = ["CLEAN"]
+            model_config["feature_sets"] = ["engineered"]
+            model_config["models"] = {
+                name: model_config["models"][name]
+                for name in ("logistic_regression", "lightgbm")
+            }
+            model_config["ensembles"] = {}
+            model_config["preprocessing"]["scaler_sensitivity"] = ["standard"]
+            model_config["tuning"]["optuna"]["n_trials"] = 3
+            model_config["tuning"]["optuna"]["inner_folds"] = 3
+            src_text = yaml.safe_dump(model_config, sort_keys=False)
         (cfg_dir / fname).write_text(src_text, encoding="utf-8")
     return cfg_dir
 
@@ -127,6 +139,7 @@ def test_cli_p0_to_p8_end_to_end_smoke(tmp_path: Path) -> None:
                 "logistic_regression",
                 "lightgbm",
                 "--tune",
+                "--scaler-sensitivity",
             ]
         )
         == 0
@@ -141,6 +154,7 @@ def test_cli_p0_to_p8_end_to_end_smoke(tmp_path: Path) -> None:
                 "--data-path",
                 str(csv_path),
                 "--variants",
+                "RAW",
                 "CLEAN",
             ]
         )
@@ -201,6 +215,51 @@ def test_cli_p0_to_p8_end_to_end_smoke(tmp_path: Path) -> None:
     assert (tmp_path / "docs" / "DATA_CARD.md").is_file()
     assert (tmp_path / "docs" / "MODEL_CARD.md").is_file()
     assert (tmp_path / "results" / "p1_baselines" / "p1_tuned_params.json").is_file()
+    p2_pitfalls = pd.read_csv(
+        tmp_path / "results" / "p2_pitfalls" / "p2_pitfall_inflation.csv"
+    )
+    if smote_is_available():
+        assert "smote_before_split" in set(p2_pitfalls["pitfall"])
+    else:
+        assert "random_oversampling_fallback" in set(p2_pitfalls["pitfall"])
+        assert "smote_before_split" not in set(p2_pitfalls["pitfall"])
+    p3_reliability = pd.read_csv(
+        tmp_path / "results" / "p3_calibration" / "p3_subgroup_reliability.csv"
+    )
+    assert set(p3_reliability["variant"]) == {"RAW", "CLEAN"}
+    p4_risk_curve = pd.read_csv(
+        tmp_path / "results" / "p4_conformal" / "p4_risk_coverage_curve.csv"
+    )
+    assert set(p4_risk_curve["method"]) == {"LAC"}
     assert (
         tmp_path / "results" / "p8_paper_tables" / "table_p8_final_holdout.tex"
     ).is_file()
+    holdout_lock = json.loads(
+        (tmp_path / "results" / "p8_paper_tables" / ".holdout_started").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert holdout_lock["status"] == "completed"
+    assert (
+        main(
+            [
+                "verify-results",
+                "--manifest",
+                str(tmp_path / "results" / "manifest.json"),
+            ]
+        )
+        == 0
+    )
+    with pytest.raises(RuntimeError, match="already been consumed"):
+        main(
+            [
+                "p8",
+                "--config-dir",
+                str(cfg_dir),
+                "--data-path",
+                str(csv_path),
+                "--confirm-holdout",
+            ]
+        )
+    with pytest.raises(RuntimeError, match="already been consumed"):
+        main(["p0", "--config-dir", str(cfg_dir), "--data-path", str(csv_path)])

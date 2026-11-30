@@ -23,6 +23,7 @@ references/*.pdf
 
 # ML / Experiment artifacts
 catboost_info/
+.holdout_started
 *.joblib
 *.pkl
 *.cbm

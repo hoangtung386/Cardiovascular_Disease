@@ -23,6 +23,7 @@ from src.data.variants import (
     apply_raw_variant,
     resolve_quantile_bounds,
 )
+from src.pipelines.common import assert_holdout_available
 from src.reporting.data_card import render_data_card
 from src.reporting.plots import (
     plot_p0_bp_outlier_distribution,
@@ -63,6 +64,7 @@ def run_p0_audit(
         base_path=base_config_path,
         thresholds_path=thresholds_config_path,
     )
+    assert_holdout_available(cfg)
     seed = cfg.base.project.random_seed
     set_global_seed(seed)
 

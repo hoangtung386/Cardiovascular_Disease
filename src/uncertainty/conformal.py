@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 __all__ = [
     "calibrate_quantile",
     "calibration_scores",
+    "class_conditional_lac_prediction_sets",
     "conformal_predict_sets",
     "conformal_predict_sets_per_row",
     "evaluate_prediction_sets",
@@ -199,6 +200,61 @@ def conformal_predict_sets(
         allow_empty=allow_empty,
         seed=seed,
     )
+
+
+def class_conditional_lac_prediction_sets(
+    y_cal: ArrayLike,
+    y_prob_cal: ArrayLike,
+    y_prob_eval: ArrayLike,
+    *,
+    alpha: float,
+    min_group_size: int = 2,
+) -> tuple[list[set[int]], dict[int, float], dict[int, int], dict[int, str]]:
+    """Construct binary LAC sets with one calibration quantile per candidate class."""
+    labels = validate_class_indices(y_cal)
+    probs_cal = normalize_prob_matrix(y_prob_cal)
+    probs_eval = normalize_prob_matrix(y_prob_eval)
+    if probs_cal.shape[1] != 2 or probs_eval.shape[1] != 2:
+        raise ValueError("Class-conditional LAC currently supports binary classes.")
+    if probs_cal.shape[0] != labels.size:
+        raise ValueError("y_cal and y_prob_cal must have the same number of rows.")
+    if labels.size == 0:
+        raise ValueError("Calibration set is empty.")
+    if labels.min() < 0 or labels.max() >= probs_cal.shape[1]:
+        raise ValueError("y_cal contains a class outside the probability matrix.")
+    if min_group_size < 2:
+        raise ValueError("min_group_size must be >= 2.")
+
+    marginal_q = calibrate_quantile(labels, probs_cal, method="LAC", alpha=alpha)
+    q_by_class: dict[int, float] = {}
+    n_by_class: dict[int, int] = {}
+    status_by_class: dict[int, str] = {}
+    for class_index in range(probs_cal.shape[1]):
+        mask = labels == class_index
+        n_class = int(mask.sum())
+        n_by_class[class_index] = n_class
+        if n_class < min_group_size:
+            q_by_class[class_index] = marginal_q
+            status_by_class[class_index] = "fallback_marginal"
+            continue
+        q_by_class[class_index] = calibrate_quantile(
+            labels[mask], probs_cal[mask], method="LAC", alpha=alpha
+        )
+        status_by_class[class_index] = "group"
+
+    thresholds = np.array(
+        [q_by_class[class_index] for class_index in range(probs_eval.shape[1])],
+        dtype=np.float64,
+    )
+    included = (1.0 - probs_eval) <= thresholds[None, :]
+    empty_rows = ~included.any(axis=1)
+    if empty_rows.any():
+        included[empty_rows, np.argmax(probs_eval[empty_rows], axis=1)] = True
+    prediction_sets = [
+        {class_index for class_index in range(2) if bool(included[row, class_index])}
+        for row in range(probs_eval.shape[0])
+    ]
+    return prediction_sets, q_by_class, n_by_class, status_by_class
 
 
 def evaluate_prediction_sets(

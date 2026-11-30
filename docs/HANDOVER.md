@@ -6,12 +6,12 @@
 |---|---|---|
 | Style & formatting | ✅ | `ruff check` + `ruff format --check` clean |
 | Static types | ✅ | `mypy src` clean (79 modules) |
-| Tests | ✅ | 59 tests pass; leakage, conformal, calibration, manifest, CLI |
+| Tests | ✅ | 55 pass, 10 data-dependent tests skip without the Kaggle CSV; synthetic P0-P8 smoke passes |
 | Dead code | ✅ | AST scan finds no unreferenced top-level functions/classes |
 | Module size | ✅ | All non-config modules ≤ 385 lines; P2/P4/P5/P8 helpers extracted |
-| CI | ✅ | `.github/workflows/ci.yml` runs lint/typecheck/test; data tests skip without CSV |
+| CI | ⚠️ | CI workflow is not present on the current branch |
 | Reproducibility | ✅ | `manifest` + `verify-results`, dataset SHA-256, package versions |
-| P0 artifacts | ✅ | Regenerated on real data with new variants + outlier figure |
+| P0 artifacts | ⚠️ | Existing outputs are from an older commit/protocol and must be regenerated |
 | Full paper runs | ⚠️ | P1–P7 not yet run at full 5×5 budget; P8 holdout **not consumed** |
 | Optional SMOTE | ⚠️ | `imbalanced-learn` not installed; arm is honestly labelled random oversampling |
 | Planning docs | ✅ | Superseded plans archived under `docs/archive/`; marked **not citable** |
@@ -20,14 +20,18 @@
 **not** ready to submit paper numbers until P1–P8 are executed on a clean commit
 and the manifest verifies.
 
-## 1. Current status (2026-11-29)
+## 1. Current status (2026-11-30)
 
-- **Code quality:** `make lint`, `make typecheck`, `make test` are green (59 tests).
-- **P0:** regenerated on the real 70k dataset with the new protocol and new variants.
+- **Code quality:** `make lint`, `make typecheck`, `make test` are green (55 passed,
+  10 skipped because the Kaggle CSV is absent).
+- **Synthetic integration:** all phase entry points P0-P8 execute in the isolated
+  smoke test; this is not a real-data benchmark run.
+- **P0:** checked-in outputs have old provenance and require regeneration on the
+  intended dataset/config.
 - **P1–P7:** code paths implemented and smoke-tested; not yet run at full 5×5 budget
   for paper reporting.
 - **P8:** implemented, but the real holdout has **not** been consumed. Run it once,
-  deliberately, on a clean commit.
+  deliberately, after P0-P7 artifacts and tuned P1 plan pass the new preflight.
 - **Manifest/verify:** implemented and exercised on the synthetic end-to-end test.
 
 ## 2. What is safe to change
@@ -72,6 +76,9 @@ and the manifest verifies.
   `smote_before_split` arm is honestly labelled random oversampling.
 - P4 uses non-randomized APS (conservative). If randomized APS is added, report
   multiple randomization runs and set-size variance.
+- A persistent P8 start lock prevents repeated holdout evaluation and P0 split
+  regeneration once P8 begins. A failed P8 after lock creation must be treated as
+  holdout consumed.
 - SHAP beeswarm jitter is not seed-stable; do not compare point positions across
   runs, only rankings/grouped shares.
 - The model card is generated only by P8; do not hand-edit it.

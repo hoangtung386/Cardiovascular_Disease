@@ -67,6 +67,12 @@ outer-CV evaluation rows. `p1 --scaler-sensitivity` compares the scalers declare
 metric definitions, run order, handover map, and protocol changes.
 
 ## Phase Implementation Status
+
+The checkboxes below describe implemented code paths, not completed benchmark runs.
+P8 now refuses to access the holdout unless P0-P7 artifacts are present, provenance-
+consistent, and include the full tuned P1 plan. Inspect `results/` and run
+`python -m src.cli verify-results` before treating any outputs as paper results.
+
 - [x] **P0:** EDA, Data Audit, Variant Summary, Locked 85/15 Holdout Manifest, Data Card
 - [x] **P1:** 7-Model Baseline Registry + Soft-Voting Ensemble, Shared-Budget Tuning, 5x5 CV
 - [x] **P2:** Factorial Pitfall Audit with seed-level CIs, overlap counts, and CI-derived verdicts

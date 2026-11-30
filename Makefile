@@ -39,7 +39,7 @@ p0:
 	$(PYTHON) -m src.cli p0
 
 p1:
-	$(PYTHON) -m src.cli p1
+	$(PYTHON) -m src.cli p1 --tune --scaler-sensitivity
 
 p2:
 	$(PYTHON) -m src.cli p2

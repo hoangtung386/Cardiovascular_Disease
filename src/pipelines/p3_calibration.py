@@ -197,7 +197,7 @@ def run_p3_calibration(
                                 }
                                 for point in points
                             )
-                        subgroup_reliability_curves[axis] = axis_curves
+                        subgroup_reliability_curves[f"{variant}:{axis}"] = axis_curves
 
     per_fold_df = pd.DataFrame(fold_rows)
     summary_df = summarize_repeated_cv_metrics(

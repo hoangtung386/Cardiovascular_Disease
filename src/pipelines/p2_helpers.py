@@ -14,7 +14,10 @@ from src.core.logging import get_logger
 from src.core.types import to_positive_probs
 from src.data.splitter import compute_feature_hashes
 from src.evaluation.metrics import compute_classification_metrics
-from src.evaluation.significance import bootstrap_confidence_interval
+from src.evaluation.significance import (
+    bootstrap_confidence_interval,
+    cluster_bootstrap_ci,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -67,7 +70,7 @@ ARMS: tuple[PitfallArm, ...] = (
     ),
     PitfallArm(
         "smote_before_split",
-        "SMOTE-like synthetic oversampling before CV split",
+        "SMOTE synthetic oversampling before CV split",
         "row_level",
     ),
     PitfallArm(
@@ -208,10 +211,23 @@ def smote_like(
     return np.asarray(X_res, dtype=np.float64), np.asarray(y_res, dtype=np.int64)
 
 
-def summarize_pitfalls(per_fold_df: pd.DataFrame, *, n_bootstrap: int) -> pd.DataFrame:
-    """Aggregate per-fold pitfalls and classify AUC inflation via CI."""
-    reference = per_fold_df[per_fold_df["pitfall"] == "clean_reference"].set_index(
-        ["seed", "fold"]
+def smote_is_available() -> bool:
+    """Return whether the optional imbalanced-learn SMOTE implementation imports."""
+    try:
+        from imblearn.over_sampling import SMOTE  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def summarize_pitfalls(
+    per_fold_df: pd.DataFrame, *, n_bootstrap: int, seed: int = 42
+) -> pd.DataFrame:
+    """Aggregate seed-clustered metrics and estimate deltas against clean protocol."""
+    reference = (
+        per_fold_df[per_fold_df["pitfall"] == "clean_reference"]
+        .groupby("seed")["auc"]
+        .mean()
     )
     records: list[dict[str, Any]] = []
     for name, group in per_fold_df.groupby("pitfall", sort=False):
@@ -219,20 +235,29 @@ def summarize_pitfalls(per_fold_df: pd.DataFrame, *, n_bootstrap: int) -> pd.Dat
         for col in ("auc", "accuracy", "brier", "ece"):
             values = group[col].dropna().to_numpy(dtype=np.float64)
             metrics[f"{col}_mean"] = float(values.mean())
-            low, high = bootstrap_confidence_interval(values, n_resamples=n_bootstrap)
+            metrics[f"{col}_std"] = (
+                float(values.std(ddof=1)) if values.size > 1 else 0.0
+            )
+            low, high = cluster_bootstrap_ci(
+                group,
+                value_col=col,
+                cluster_col="seed",
+                n_resamples=n_bootstrap,
+                seed=seed,
+            )
             metrics[f"{col}_ci_low"] = low
             metrics[f"{col}_ci_high"] = high
 
+        pitfall_by_seed = group.groupby("seed")["auc"].mean()
+        common_seeds = pitfall_by_seed.index.intersection(reference.index)
         deltas = (
-            group.set_index(["seed", "fold"])["auc"]
-            - reference["auc"]
-            .reindex(pd.MultiIndex.from_frame(group[["seed", "fold"]]))
-            .to_numpy()
+            pitfall_by_seed.loc[common_seeds] - reference.loc[common_seeds]
         ).dropna()
         values = deltas.to_numpy(dtype=np.float64)
         delta_mean = float(values.mean()) if values.size else 0.0
+        delta_std = float(values.std(ddof=1)) if values.size > 1 else 0.0
         delta_low, delta_high = bootstrap_confidence_interval(
-            values, n_resamples=n_bootstrap
+            values, n_resamples=n_bootstrap, seed=seed
         )
         if name == "clean_reference" or values.size == 0:
             verdict = "reference"
@@ -248,6 +273,7 @@ def summarize_pitfalls(per_fold_df: pd.DataFrame, *, n_bootstrap: int) -> pd.Dat
                 "mechanism": group["mechanism"].iloc[0],
                 **metrics,
                 "delta_auc_vs_clean": delta_mean,
+                "delta_auc_std": delta_std,
                 "delta_auc_ci_low": delta_low,
                 "delta_auc_ci_high": delta_high,
                 "overlap_groups_max": int(group["overlap_groups"].max()),

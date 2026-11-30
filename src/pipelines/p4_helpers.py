@@ -7,7 +7,10 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from src.evaluation.subgroups import encode_group_pair
-from src.uncertainty.mondrian import mondrian_conformal
+from src.uncertainty.mondrian import (
+    class_conditional_lac_conformal,
+    mondrian_conformal,
+)
 from src.uncertainty.split_conformal import evaluate_prediction_sets
 
 if TYPE_CHECKING:
@@ -26,25 +29,21 @@ def collect_label_rows(
     seed: int,
     fold_idx: int,
     target_cov: float,
-    method: ConformalMethod,
     y_conf: np.ndarray,
     prob_conf: np.ndarray,
     y_val: np.ndarray,
     prob_val: np.ndarray,
     split_sets: list[set[int]],
+    min_group_size: int,
 ) -> None:
-    """Add label-conditional coverage diagnostics (Mondrian by true label)."""
-    result = mondrian_conformal(
+    """Add label-conditional coverage using candidate-class-specific LAC scores."""
+    result = class_conditional_lac_conformal(
         y_cal=y_conf,
         y_prob_cal=prob_conf,
-        groups_cal=y_conf,
         y_test=y_val,
         y_prob_test=prob_val,
-        groups_test=y_val,
-        method=method,
         alpha=round(1.0 - target_cov, 6),
-        seed=seed,
-        min_group_size=2,
+        min_group_size=min_group_size,
     )
     for group_str, group_metrics in result["per_group_metrics"].items():
         group_code = int(group_str)
@@ -58,7 +57,7 @@ def collect_label_rows(
                 "seed": seed,
                 "fold": fold_idx,
                 "target_coverage": target_cov,
-                "method": method,
+                "method": "LAC",
                 "group_axis": "label",
                 "group_value": str(group_code),
                 "group_code": group_code,

@@ -157,16 +157,23 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     all_p = subparsers.add_parser(
-        "all", help="Run all phases P0 through P8 sequentially"
+        "all", help="Run phases P0 through P7; run P8 separately to use the holdout"
     )
     _add_common_args(all_p)
-    all_p.add_argument("--tune", action="store_true")
     all_p.add_argument(
-        "--confirm-holdout",
-        action="store_true",
-        help="Required before Phase P8 touches the locked test set",
+        "--no-tune",
+        dest="tune",
+        action="store_false",
+        default=True,
+        help="Skip P1 tuning (exploratory run; P8 will reject incomplete results)",
     )
-    all_p.add_argument("--bootstrap", type=int, default=10_000)
+    all_p.add_argument(
+        "--no-scaler-sensitivity",
+        dest="scaler_sensitivity",
+        action="store_false",
+        default=True,
+        help="Skip P1 scaler sensitivity (exploratory run; P8 will reject it)",
+    )
     return parser
 
 
@@ -264,7 +271,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.command == "all":
         run_p0_audit(config_dir=args.config_dir, data_path=args.data_path)
         run_p1_baselines(
-            config_dir=args.config_dir, data_path=args.data_path, tune=args.tune
+            config_dir=args.config_dir,
+            data_path=args.data_path,
+            tune=args.tune,
+            scaler_sensitivity=args.scaler_sensitivity,
         )
         run_p2_pitfalls(config_dir=args.config_dir, data_path=args.data_path)
         run_p3_calibration(config_dir=args.config_dir, data_path=args.data_path)
@@ -272,12 +282,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         run_p5_c3_ablations(config_dir=args.config_dir, data_path=args.data_path)
         run_p6_subgroups(config_dir=args.config_dir, data_path=args.data_path)
         run_p7_explainability(config_dir=args.config_dir, data_path=args.data_path)
-        run_p8_paper_assets(
-            config_dir=args.config_dir,
-            data_path=args.data_path,
-            confirm_holdout=args.confirm_holdout,
-            n_bootstrap=args.bootstrap,
-        )
     else:
         parser.error(f"Unknown command: {args.command}")
         return 1

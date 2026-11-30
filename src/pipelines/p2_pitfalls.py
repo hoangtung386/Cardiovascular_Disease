@@ -31,10 +31,12 @@ from src.models.registry import build_estimator, build_model_pipeline
 from src.pipelines.common import variant_threshold_map
 from src.pipelines.p2_helpers import (
     ARMS,
+    PitfallArm,
     eval_matrix_folds,
     eval_pipeline_folds,
     naive_oversample,
     row_level_folds,
+    smote_is_available,
     smote_like,
     summarize_pitfalls,
 )
@@ -154,9 +156,16 @@ def run_p2_pitfalls(
                 continue
 
             if arm.name in {"oversample_before_split", "smote_before_split"}:
-                resampler = (
-                    smote_like if arm.name == "smote_before_split" else naive_oversample
-                )
+                use_smote = arm.name == "smote_before_split" and smote_is_available()
+                resampler = smote_like if use_smote else naive_oversample
+                effective_arm = arm
+                if arm.name == "smote_before_split" and not use_smote:
+                    effective_arm = PitfallArm(
+                        "random_oversampling_fallback",
+                        "SMOTE unavailable; random minority oversampling "
+                        "before CV split",
+                        arm.split_mode,
+                    )
                 X_res, y_res = resampler(X_dev, y_dev, seed)
                 rows.extend(
                     eval_matrix_folds(
@@ -167,7 +176,7 @@ def run_p2_pitfalls(
                             build_estimator, model_name, seed=seed
                         ),
                         seed=seed,
-                        arm=arm,
+                        arm=effective_arm,
                     )
                 )
                 continue
@@ -265,7 +274,9 @@ def run_p2_pitfalls(
 
     per_fold_df = pd.DataFrame(rows)
     summary_df = summarize_pitfalls(
-        per_fold_df, n_bootstrap=cfg.c3.significance.n_bootstrap
+        per_fold_df,
+        n_bootstrap=cfg.c3.significance.n_bootstrap,
+        seed=base_seed,
     )
 
     out_dir = Path(cfg.base.outputs.p2_dir)
