@@ -1,0 +1,14 @@
+\begin{table}[htbp]
+\centering
+\caption{Final once-only locked 15\% holdout evaluation (compatibility alias).}
+\label{tab:p8_holdout}
+\begin{tabular}{llllrrrrrrrrrrrrrrrrrrrrrrr}
+\toprule
+variant & feature\_set & model & calibrator & train\_time\_s & infer\_time\_s & auc & accuracy & f1 & sensitivity & specificity & brier & log\_loss & ece & mce & calibration\_slope & calibration\_intercept & prevalence & n\_events & auc\_ci\_low & auc\_ci\_high & accuracy\_ci\_low & accuracy\_ci\_high & brier\_ci\_low & brier\_ci\_high & ece\_ci\_low & ece\_ci\_high \\
+\midrule
+RAW & engineered & catboost & platt & 1.9901 & 0.0093 & 0.8004 & 0.7313 & 0.7172 & 0.6817 & 0.7808 & 0.1809 & 0.5418 & 0.0139 & 0.0405 & 0.9676 & 0.0076 & 0.4998 & 5247.0000 & 0.7919 & 0.8087 & 0.7226 & 0.7397 & 0.1769 & 0.1849 & 0.0126 & 0.0247 \\
+RAW & engineered & xgboost & platt & 0.3327 & 0.0147 & 0.8009 & 0.7337 & 0.7190 & 0.6817 & 0.7856 & 0.1809 & 0.5416 & 0.0114 & 0.0271 & 0.9680 & 0.0029 & 0.4998 & 5247.0000 & 0.7923 & 0.8091 & 0.7251 & 0.7421 & 0.1768 & 0.1849 & 0.0114 & 0.0233 \\
+RAW & raw\_only & catboost & platt & 1.4524 & 0.0064 & 0.8001 & 0.7321 & 0.7190 & 0.6855 & 0.7787 & 0.1809 & 0.5419 & 0.0130 & 0.0385 & 0.9673 & 0.0076 & 0.4998 & 5247.0000 & 0.7916 & 0.8084 & 0.7234 & 0.7405 & 0.1769 & 0.1849 & 0.0133 & 0.0255 \\
+\bottomrule
+\end{tabular}
+\end{table}

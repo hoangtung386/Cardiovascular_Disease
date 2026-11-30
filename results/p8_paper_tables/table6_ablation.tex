@@ -1,0 +1,17 @@
+\begin{table}[htbp]
+\centering
+\caption{Phase P5 C3 ablation summary.}
+\label{tab:ablation}
+\begin{tabular}{llrrrlrrrrrrrrrrrrrrrrrrrrrrrr}
+\toprule
+configuration & feature\_set & n\_evals & n\_seeds & n\_folds & ci\_method & auc\_mean & auc\_std & auc\_ci\_low & auc\_ci\_high & accuracy\_mean & accuracy\_std & accuracy\_ci\_low & accuracy\_ci\_high & brier\_mean & brier\_std & brier\_ci\_low & brier\_ci\_high & log\_loss\_mean & log\_loss\_std & log\_loss\_ci\_low & log\_loss\_ci\_high & ece\_mean & ece\_std & ece\_ci\_low & ece\_ci\_high & mce\_mean & mce\_std & mce\_ci\_low & mce\_ci\_high \\
+\midrule
+base & engineered & 25 & 5 & 5 & cluster\_bootstrap\_by\_seed & 0.8017 & 0.0041 & 0.8016 & 0.8018 & 0.7355 & 0.0044 & 0.7352 & 0.7357 & 0.1804 & 0.0019 & 0.1803 & 0.1804 & 0.5409 & 0.0043 & 0.5408 & 0.5410 & 0.0153 & 0.0042 & 0.0141 & 0.0165 & 0.0376 & 0.0107 & 0.0342 & 0.0406 \\
+mono & engineered & 25 & 5 & 5 & cluster\_bootstrap\_by\_seed & 0.8001 & 0.0042 & 0.7999 & 0.8002 & 0.7337 & 0.0043 & 0.7334 & 0.7339 & 0.1811 & 0.0019 & 0.1810 & 0.1811 & 0.5425 & 0.0044 & 0.5424 & 0.5426 & 0.0153 & 0.0037 & 0.0144 & 0.0162 & 0.0365 & 0.0098 & 0.0339 & 0.0398 \\
+cl & engineered & 25 & 5 & 5 & cluster\_bootstrap\_by\_seed & 0.8003 & 0.0042 & 0.8002 & 0.8003 & 0.7348 & 0.0045 & 0.7344 & 0.7351 & 0.2103 & 0.0037 & 0.2101 & 0.2105 & 0.7039 & 0.0134 & 0.7034 & 0.7045 & 0.1608 & 0.0055 & 0.1604 & 0.1611 & 0.2515 & 0.0131 & 0.2479 & 0.2551 \\
+mono\_cl & engineered & 25 & 5 & 5 & cluster\_bootstrap\_by\_seed & 0.7982 & 0.0043 & 0.7980 & 0.7983 & 0.7336 & 0.0047 & 0.7331 & 0.7340 & 0.2108 & 0.0037 & 0.2107 & 0.2111 & 0.7021 & 0.0132 & 0.7016 & 0.7028 & 0.1605 & 0.0057 & 0.1601 & 0.1608 & 0.2476 & 0.0104 & 0.2455 & 0.2499 \\
+random\_weight & engineered & 25 & 5 & 5 & cluster\_bootstrap\_by\_seed & 0.8011 & 0.0042 & 0.8008 & 0.8013 & 0.7352 & 0.0044 & 0.7348 & 0.7355 & 0.1806 & 0.0019 & 0.1806 & 0.1807 & 0.5415 & 0.0044 & 0.5414 & 0.5418 & 0.0157 & 0.0041 & 0.0140 & 0.0174 & 0.0387 & 0.0089 & 0.0362 & 0.0411 \\
+mono\_random\_weight & engineered & 25 & 5 & 5 & cluster\_bootstrap\_by\_seed & 0.7995 & 0.0043 & 0.7993 & 0.7996 & 0.7338 & 0.0044 & 0.7334 & 0.7342 & 0.1813 & 0.0019 & 0.1812 & 0.1814 & 0.5431 & 0.0044 & 0.5429 & 0.5433 & 0.0158 & 0.0037 & 0.0146 & 0.0171 & 0.0386 & 0.0082 & 0.0372 & 0.0407 \\
+\bottomrule
+\end{tabular}
+\end{table}

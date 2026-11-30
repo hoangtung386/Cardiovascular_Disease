@@ -1,0 +1,2 @@
+n_flagged_rows,n_known_conflict_rows,precision,recall,note
+486093,520,0.0007858578502467635,0.7346153846153847,Descriptive only; n_conflicts is tiny and estimated across folds.

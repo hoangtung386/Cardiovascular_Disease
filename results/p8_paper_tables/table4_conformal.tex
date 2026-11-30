@@ -1,0 +1,44 @@
+\begin{table}[htbp]
+\centering
+\caption{Holdout conformal coverage and set size (marginal and Mondrian).}
+\label{tab:conformal}
+\begin{tabular}{lllllrrrrrrl}
+\toprule
+variant & feature\_set & model & group\_axis & group\_value & target\_coverage & coverage & mean\_set\_size & singleton\_rate & n\_cal\_group & q\_hat & status \\
+\midrule
+RAW & engineered & catboost & sex & marginal & 0.9000 & 0.8984 & 1.4182 & 0.5818 & 14869 & 0.7249 & marginal \\
+RAW & engineered & catboost & sex & gender\_1\_F & 0.9000 & 0.8963 & 1.4086 & 0.5914 & 9673 & 0.7185 & group \\
+RAW & engineered & catboost & sex & gender\_2\_M & 0.9000 & 0.8988 & 1.4276 & 0.5724 & 5196 & 0.7342 & group \\
+RAW & engineered & catboost & age\_band & marginal & 0.9000 & 0.8984 & 1.4182 & 0.5818 & 14869 & 0.7249 & marginal \\
+RAW & engineered & catboost & age\_band & 45-54 & 0.9000 & 0.8964 & 1.4206 & 0.5794 & 6083 & 0.7443 & group \\
+RAW & engineered & catboost & age\_band & 55+ & 0.9000 & 0.8970 & 1.4808 & 0.5192 & 6670 & 0.6716 & group \\
+RAW & engineered & catboost & age\_band & <45 & 0.9000 & 0.8983 & 1.2461 & 0.7539 & 2116 & 0.7930 & group \\
+RAW & engineered & catboost & bp\_group & marginal & 0.9000 & 0.8984 & 1.4182 & 0.5818 & 14869 & 0.7249 & marginal \\
+RAW & engineered & catboost & bp\_group & Normotensive/Elevated & 0.9000 & 0.8976 & 1.3673 & 0.6327 & 2678 & 0.7426 & group \\
+RAW & engineered & catboost & bp\_group & Stage1 & 0.9000 & 0.8896 & 1.5221 & 0.4779 & 6857 & 0.6854 & group \\
+RAW & engineered & catboost & bp\_group & Stage2+ & 0.9000 & 0.8973 & 1.3313 & 0.6687 & 5334 & 0.8156 & group \\
+RAW & engineered & xgboost & sex & marginal & 0.9000 & 0.8986 & 1.4200 & 0.5800 & 14869 & 0.7269 & marginal \\
+RAW & engineered & xgboost & sex & gender\_1\_F & 0.9000 & 0.8996 & 1.4161 & 0.5839 & 9673 & 0.7257 & group \\
+RAW & engineered & xgboost & sex & gender\_2\_M & 0.9000 & 0.8972 & 1.4244 & 0.5756 & 5196 & 0.7285 & group \\
+RAW & engineered & xgboost & age\_band & marginal & 0.9000 & 0.8986 & 1.4200 & 0.5800 & 14869 & 0.7269 & marginal \\
+RAW & engineered & xgboost & age\_band & 45-54 & 0.9000 & 0.9001 & 1.4270 & 0.5730 & 6083 & 0.7436 & group \\
+RAW & engineered & xgboost & age\_band & 55+ & 0.9000 & 0.8925 & 1.4789 & 0.5211 & 6670 & 0.6700 & group \\
+RAW & engineered & xgboost & age\_band & <45 & 0.9000 & 0.8970 & 1.2270 & 0.7730 & 2116 & 0.7827 & group \\
+RAW & engineered & xgboost & bp\_group & marginal & 0.9000 & 0.8986 & 1.4200 & 0.5800 & 14869 & 0.7269 & marginal \\
+RAW & engineered & xgboost & bp\_group & Normotensive/Elevated & 0.9000 & 0.9033 & 1.3771 & 0.6229 & 2678 & 0.7412 & group \\
+RAW & engineered & xgboost & bp\_group & Stage1 & 0.9000 & 0.8913 & 1.5272 & 0.4728 & 6857 & 0.6870 & group \\
+RAW & engineered & xgboost & bp\_group & Stage2+ & 0.9000 & 0.8962 & 1.3180 & 0.6820 & 5334 & 0.8178 & group \\
+RAW & raw\_only & catboost & sex & marginal & 0.9000 & 0.8989 & 1.4219 & 0.5781 & 14869 & 0.7251 & marginal \\
+RAW & raw\_only & catboost & sex & gender\_1\_F & 0.9000 & 0.8965 & 1.4120 & 0.5880 & 9673 & 0.7200 & group \\
+RAW & raw\_only & catboost & sex & gender\_2\_M & 0.9000 & 0.8972 & 1.4308 & 0.5692 & 5196 & 0.7336 & group \\
+RAW & raw\_only & catboost & age\_band & marginal & 0.9000 & 0.8989 & 1.4219 & 0.5781 & 14869 & 0.7251 & marginal \\
+RAW & raw\_only & catboost & age\_band & 45-54 & 0.9000 & 0.8987 & 1.4267 & 0.5733 & 6083 & 0.7453 & group \\
+RAW & raw\_only & catboost & age\_band & 55+ & 0.9000 & 0.8955 & 1.4821 & 0.5179 & 6670 & 0.6714 & group \\
+RAW & raw\_only & catboost & age\_band & <45 & 0.9000 & 0.8996 & 1.2552 & 0.7448 & 2116 & 0.7926 & group \\
+RAW & raw\_only & catboost & bp\_group & marginal & 0.9000 & 0.8989 & 1.4219 & 0.5781 & 14869 & 0.7251 & marginal \\
+RAW & raw\_only & catboost & bp\_group & Normotensive/Elevated & 0.9000 & 0.9028 & 1.3668 & 0.6332 & 2678 & 0.7459 & group \\
+RAW & raw\_only & catboost & bp\_group & Stage1 & 0.9000 & 0.8958 & 1.5344 & 0.4656 & 6857 & 0.6904 & group \\
+RAW & raw\_only & catboost & bp\_group & Stage2+ & 0.9000 & 0.8967 & 1.3441 & 0.6559 & 5334 & 0.8166 & group \\
+\bottomrule
+\end{tabular}
+\end{table}

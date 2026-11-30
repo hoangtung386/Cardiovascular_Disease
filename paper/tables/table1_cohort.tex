@@ -1,0 +1,17 @@
+\begin{table}[htbp]
+\centering
+\caption{Dataset variants, retained rows, and target balance.}
+\label{tab:cohort}
+\begin{tabular}{lrrrrr}
+\toprule
+variant & n\_rows & n\_removed & removed\_pct & target\_rate & target\_balance\_delta\_pp \\
+\midrule
+RAW & 69976 & 0 & 0.0000 & 0.4998 & 0.0000 \\
+CLEAN & 68584 & 1392 & 1.9900 & 0.4948 & -0.5000 \\
+CLEAN\_WIDE & 68620 & 1356 & 1.9400 & 0.4948 & -0.5000 \\
+CLEAN\_REPAIR & 69810 & 166 & 0.2400 & 0.4998 & 0.0100 \\
+CLEAN\_STRICT\_AHA & 68119 & 1857 & 2.6500 & 0.4938 & -0.6000 \\
+CLEAN\_QUANTILE\_P4 & 63962 & 6014 & 8.5900 & 0.4923 & -0.7500 \\
+\bottomrule
+\end{tabular}
+\end{table}
