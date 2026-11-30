@@ -1,0 +1,20 @@
+\begin{table}[htbp]
+\centering
+\caption{Phase P2 metric distortion under common leakage pitfalls.}
+\label{tab:pitfalls}
+\begin{tabular}{llrrrrrrrrrrrrrrrrrrrrrrrl}
+\toprule
+pitfall & mechanism & auc\_mean & auc\_std & auc\_ci\_low & auc\_ci\_high & accuracy\_mean & accuracy\_std & accuracy\_ci\_low & accuracy\_ci\_high & brier\_mean & brier\_std & brier\_ci\_low & brier\_ci\_high & ece\_mean & ece\_std & ece\_ci\_low & ece\_ci\_high & delta\_auc\_vs\_clean & delta\_auc\_std & delta\_auc\_ci\_low & delta\_auc\_ci\_high & overlap\_groups\_max & n\_seeds & n\_folds & verdict \\
+\midrule
+clean\_reference & Grouped feature-hash CV on deduplicated CLEAN dev cohort & 0.7953 & 0.0039 & 0.7949 & 0.7957 & 0.7315 & 0.0034 & 0.7306 & 0.7322 & 0.1836 & 0.0019 & 0.1834 & 0.1838 & 0.0204 & 0.0022 & 0.0199 & 0.0209 & 0.0000 & 0.0000 & 0.0000 & 0.0000 & 0 & 5 & 5 & reference \\
+split\_after\_scaling & Scaler fitted on all rows before CV split & 0.7957 & 0.0034 & 0.7953 & 0.7960 & 0.7322 & 0.0039 & 0.7318 & 0.7325 & 0.1834 & 0.0018 & 0.1833 & 0.1836 & 0.0201 & 0.0030 & 0.0194 & 0.0208 & 0.0004 & 0.0002 & 0.0002 & 0.0005 & 0 & 5 & 5 & inflated \\
+feature\_select\_before\_split & Top-k features selected by AUC on the full dev cohort & 0.7918 & 0.0034 & 0.7914 & 0.7923 & 0.7289 & 0.0032 & 0.7282 & 0.7295 & 0.1850 & 0.0017 & 0.1848 & 0.1852 & 0.0199 & 0.0027 & 0.0194 & 0.0205 & -0.0035 & 0.0006 & -0.0039 & -0.0030 & 0 & 5 & 5 & deflated \\
+oversample\_before\_split & Random minority oversampling before CV split & 0.7963 & 0.0035 & 0.7961 & 0.7965 & 0.7316 & 0.0037 & 0.7313 & 0.7320 & 0.1832 & 0.0018 & 0.1832 & 0.1833 & 0.0201 & 0.0028 & 0.0192 & 0.0207 & 0.0010 & 0.0005 & 0.0005 & 0.0013 & 0 & 5 & 5 & inflated \\
+random\_oversampling\_fallback & SMOTE unavailable; random minority oversampling before CV split & 0.7963 & 0.0035 & 0.7961 & 0.7965 & 0.7316 & 0.0037 & 0.7313 & 0.7320 & 0.1832 & 0.0018 & 0.1832 & 0.1833 & 0.0201 & 0.0028 & 0.0192 & 0.0207 & 0.0010 & 0.0005 & 0.0005 & 0.0013 & 0 & 5 & 5 & inflated \\
+no\_dedup\_leakage & Exact/feature duplicates appear in both train and validation & 0.7973 & 0.0036 & 0.7969 & 0.7977 & 0.7333 & 0.0032 & 0.7330 & 0.7338 & 0.1828 & 0.0018 & 0.1826 & 0.1829 & 0.0195 & 0.0032 & 0.0189 & 0.0200 & 0.0020 & 0.0009 & 0.0013 & 0.0028 & 15 & 5 & 5 & inflated \\
+tune\_on\_test & Model capacity chosen directly on the evaluation fold & 0.8029 & 0.0027 & 0.8009 & 0.8049 & 0.7398 & 0.0040 & 0.7367 & 0.7430 & 0.1795 & 0.0015 & 0.1783 & 0.1806 & 0.0162 & 0.0019 & 0.0147 & 0.0176 & 0.0076 & 0.0023 & 0.0059 & 0.0093 & 0 & 5 & 1 & inflated \\
+calibrate\_on\_test & Platt calibrator fitted on the evaluation fold itself & 0.7975 & 0.0031 & 0.7949 & 0.8000 & 0.7352 & 0.0025 & 0.7333 & 0.7372 & 0.1822 & 0.0016 & 0.1809 & 0.1834 & 0.0235 & 0.0034 & 0.0208 & 0.0262 & 0.0022 & 0.0028 & -0.0002 & 0.0043 & 0 & 5 & 1 & no\_effect \\
+impute\_impossible\_before\_split & Impossible BP values imputed with medians computed on all rows & 0.7955 & 0.0033 & 0.7951 & 0.7960 & 0.7326 & 0.0035 & 0.7322 & 0.7330 & 0.1835 & 0.0018 & 0.1833 & 0.1837 & 0.0206 & 0.0026 & 0.0198 & 0.0217 & 0.0003 & 0.0002 & 0.0001 & 0.0004 & 7 & 5 & 5 & inflated \\
+\bottomrule
+\end{tabular}
+\end{table}

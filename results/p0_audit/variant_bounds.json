@@ -1,8 +1,8 @@
 {
   "provenance": {
-    "timestamp_utc": "2026-11-29T16:04:11.830699+00:00",
-    "git_hash": "8dbcb8a",
-    "git_dirty": false,
+    "timestamp_utc": "2026-11-30T11:51:54.465485+00:00",
+    "git_hash": "938abc9",
+    "git_dirty": true,
     "seed": 42,
     "config_hash": "8dd7846e2e0e"
   },

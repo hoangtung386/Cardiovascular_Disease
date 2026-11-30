@@ -1,0 +1,17 @@
+[
+  {
+    "variant": "RAW",
+    "feature_set": "engineered",
+    "model": "catboost"
+  },
+  {
+    "variant": "RAW",
+    "feature_set": "engineered",
+    "model": "xgboost"
+  },
+  {
+    "variant": "RAW",
+    "feature_set": "raw_only",
+    "model": "catboost"
+  }
+]

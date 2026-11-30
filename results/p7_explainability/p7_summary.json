@@ -1,0 +1,264 @@
+{
+  "provenance": {
+    "timestamp_utc": "2026-11-30T14:38:18.658510+00:00",
+    "git_hash": "938abc9",
+    "git_dirty": true,
+    "seed": 42,
+    "config_hash": "8dd7846e2e0e"
+  },
+  "rank_stability": {
+    "mean_spearman_r": 0.9867387294282455,
+    "min_spearman_r": 0.9754601226993865,
+    "jaccard_top_k": 0.890909090909091,
+    "n_pairs": 10
+  },
+  "grouped_importance": [
+    {
+      "feature_group": "blood_pressure",
+      "n_features": 6,
+      "mean_abs_shap_sum": 1.0597879396358245,
+      "features": "ap_hi,ap_lo,map_bp,pulse_pressure,bp_ratio,bp_stage",
+      "share_of_total": 0.4596843583776759
+    },
+    {
+      "feature_group": "anthropometric",
+      "n_features": 4,
+      "mean_abs_shap_sum": 0.8985231933287712,
+      "features": "age_years,height,weight,bmi",
+      "share_of_total": 0.38973557083007454
+    },
+    {
+      "feature_group": "metabolic",
+      "n_features": 3,
+      "mean_abs_shap_sum": 0.2943456119219196,
+      "features": "cholesterol,gluc,metabolic_load",
+      "share_of_total": 0.12767278122084244
+    },
+    {
+      "feature_group": "behavioral",
+      "n_features": 3,
+      "mean_abs_shap_sum": 0.03475799870629994,
+      "features": "smoke,alco,active",
+      "share_of_total": 0.015076325872596745
+    },
+    {
+      "feature_group": "demographic",
+      "n_features": 1,
+      "mean_abs_shap_sum": 0.01805404237162842,
+      "features": "gender",
+      "share_of_total": 0.007830963698810565
+    }
+  ],
+  "clinical_direction_all_matched": false,
+  "top_features": [
+    {
+      "feature": "ap_hi",
+      "mean_abs_shap": 0.6574544700312623,
+      "mean_signed_shap": -0.03723992776199069,
+      "direction_spearman_r": 0.889763917862961,
+      "rank": 1,
+      "mean_abs_shap_ci_low": 0.632980931084728,
+      "mean_abs_shap_ci_high": 0.6845182414760749
+    },
+    {
+      "feature": "age_years",
+      "mean_abs_shap": 0.3334730135349263,
+      "mean_signed_shap": 0.022410864587364764,
+      "direction_spearman_r": 0.9671263592569469,
+      "rank": 2,
+      "mean_abs_shap_ci_low": 0.3216515431207373,
+      "mean_abs_shap_ci_high": 0.34527208157122646
+    },
+    {
+      "feature": "bmi",
+      "mean_abs_shap": 0.2622041259727087,
+      "mean_signed_shap": 0.006320866588985138,
+      "direction_spearman_r": 0.9705453660174325,
+      "rank": 3,
+      "mean_abs_shap_ci_low": 0.24278309015378455,
+      "mean_abs_shap_ci_high": 0.28557189061079297
+    },
+    {
+      "feature": "cholesterol",
+      "mean_abs_shap": 0.22979861159714643,
+      "mean_signed_shap": 0.006861712611212859,
+      "direction_spearman_r": 0.7697761910497691,
+      "rank": 4,
+      "mean_abs_shap_ci_low": 0.2218838931249428,
+      "mean_abs_shap_ci_high": 0.23670249584704606
+    },
+    {
+      "feature": "weight",
+      "mean_abs_shap": 0.15693576730821576,
+      "mean_signed_shap": -0.01219554866257036,
+      "direction_spearman_r": -0.7661613822442017,
+      "rank": 5,
+      "mean_abs_shap_ci_low": 0.1416080280623108,
+      "mean_abs_shap_ci_high": 0.17374820551757453
+    },
+    {
+      "feature": "height",
+      "mean_abs_shap": 0.1459102865129204,
+      "mean_signed_shap": 0.01947251477702614,
+      "direction_spearman_r": 0.8166539962706727,
+      "rank": 6,
+      "mean_abs_shap_ci_low": 0.1313047513383929,
+      "mean_abs_shap_ci_high": 0.15743565116579758
+    },
+    {
+      "feature": "map_bp",
+      "mean_abs_shap": 0.1351720990749118,
+      "mean_signed_shap": 0.0008491878722799223,
+      "direction_spearman_r": 0.9237657669704713,
+      "rank": 7,
+      "mean_abs_shap_ci_low": 0.12665081852075977,
+      "mean_abs_shap_ci_high": 0.14585389436068025
+    },
+    {
+      "feature": "bp_stage",
+      "mean_abs_shap": 0.08562139232555553,
+      "mean_signed_shap": 0.00341402190796884,
+      "direction_spearman_r": 0.8605881906696592,
+      "rank": 8,
+      "mean_abs_shap_ci_low": 0.07338604995758861,
+      "mean_abs_shap_ci_high": 0.09802160013355798
+    },
+    {
+      "feature": "bp_ratio",
+      "mean_abs_shap": 0.07610243951400772,
+      "mean_signed_shap": -0.002361035079461937,
+      "direction_spearman_r": 0.8482370831209808,
+      "rank": 9,
+      "mean_abs_shap_ci_low": 0.07179789098586824,
+      "mean_abs_shap_ci_high": 0.08145541424368048
+    },
+    {
+      "feature": "ap_lo",
+      "mean_abs_shap": 0.06627435927041289,
+      "mean_signed_shap": -0.0022307211873388673,
+      "direction_spearman_r": 0.8915544386178237,
+      "rank": 10,
+      "mean_abs_shap_ci_low": 0.05928457680466361,
+      "mean_abs_shap_ci_high": 0.07326414173616216
+    },
+    {
+      "feature": "metabolic_load",
+      "mean_abs_shap": 0.062405800329603925,
+      "mean_signed_shap": 0.006481786899039696,
+      "direction_spearman_r": 0.10788676552022754,
+      "rank": 11,
+      "mean_abs_shap_ci_low": 0.059985988007351464,
+      "mean_abs_shap_ci_high": 0.06518036949525527
+    },
+    {
+      "feature": "pulse_pressure",
+      "mean_abs_shap": 0.03916317941967414,
+      "mean_signed_shap": -0.0025525405492205526,
+      "direction_spearman_r": 0.871246543094756,
+      "rank": 12,
+      "mean_abs_shap_ci_low": 0.03652380156246541,
+      "mean_abs_shap_ci_high": 0.0417360331588147
+    },
+    {
+      "feature": "smoke",
+      "mean_abs_shap": 0.03475799870629994,
+      "mean_signed_shap": -0.0002064006114965424,
+      "direction_spearman_r": -0.39052059058997746,
+      "rank": 13,
+      "mean_abs_shap_ci_low": 0.031509837425677395,
+      "mean_abs_shap_ci_high": 0.03890126237675867
+    },
+    {
+      "feature": "gender",
+      "mean_abs_shap": 0.01805404237162842,
+      "mean_signed_shap": -0.002785645469273446,
+      "direction_spearman_r": -0.8258969534425903,
+      "rank": 14,
+      "mean_abs_shap_ci_low": 0.011474491737235498,
+      "mean_abs_shap_ci_high": 0.024566177154693922
+    },
+    {
+      "feature": "gluc",
+      "mean_abs_shap": 0.002141199995169241,
+      "mean_signed_shap": 0.00015732332888553497,
+      "direction_spearman_r": 0.49856750000993805,
+      "rank": 15,
+      "mean_abs_shap_ci_low": 0.000665980510272837,
+      "mean_abs_shap_ci_high": 0.0036164194800656453
+    }
+  ],
+  "permutation_top_features": [
+    {
+      "feature": "ap_hi",
+      "importance_mean": 0.18248358542459955,
+      "importance_std": 0.004462096752756157,
+      "rank": 1
+    },
+    {
+      "feature": "age_years",
+      "importance_mean": 0.042967223334875945,
+      "importance_std": 0.0030903644873164454,
+      "rank": 2
+    },
+    {
+      "feature": "cholesterol",
+      "importance_mean": 0.032016510905819584,
+      "importance_std": 0.0012004934262627223,
+      "rank": 3
+    },
+    {
+      "feature": "weight",
+      "importance_mean": 0.009926769679408564,
+      "importance_std": 0.0012185720043131636,
+      "rank": 4
+    },
+    {
+      "feature": "ap_lo",
+      "importance_mean": 0.0059514997142091405,
+      "importance_std": 0.0008527364887141085,
+      "rank": 5
+    },
+    {
+      "feature": "height",
+      "importance_mean": 0.002943526371812455,
+      "importance_std": 0.0012793366962329552,
+      "rank": 6
+    },
+    {
+      "feature": "smoke",
+      "importance_mean": 0.0028238574284195515,
+      "importance_std": 0.0006667936900700842,
+      "rank": 7
+    },
+    {
+      "feature": "gluc",
+      "importance_mean": 0.0018919886374911155,
+      "importance_std": 0.0005910266838531396,
+      "rank": 8
+    },
+    {
+      "feature": "gender",
+      "importance_mean": 0.0005147276729451922,
+      "importance_std": 0.00040591797354304565,
+      "rank": 9
+    },
+    {
+      "feature": "age",
+      "importance_mean": 0.0,
+      "importance_std": 0.0,
+      "rank": 10
+    }
+  ],
+  "figures": [
+    "figures/p7/p7_shap_global_importance.png",
+    "figures/p7/p7_shap_beeswarm.png",
+    "figures/p7/p7_shap_dependence_age_years.png",
+    "figures/p7/p7_shap_dependence_ap_hi.png",
+    "figures/p7/p7_shap_dependence_cholesterol.png",
+    "figures/p7/p7_shap_dependence_bmi.png",
+    "figures/p7/p7_shap_waterfall_low_risk.png",
+    "figures/p7/p7_shap_waterfall_median_risk.png",
+    "figures/p7/p7_shap_waterfall_high_risk.png",
+    "figures/p7/p7_permutation_importance.png"
+  ]
+}

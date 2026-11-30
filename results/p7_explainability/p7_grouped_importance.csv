@@ -1,0 +1,6 @@
+feature_group,n_features,mean_abs_shap_sum,features,share_of_total
+blood_pressure,6,1.0597879396358245,"ap_hi,ap_lo,map_bp,pulse_pressure,bp_ratio,bp_stage",0.4596843583776759
+anthropometric,4,0.8985231933287712,"age_years,height,weight,bmi",0.38973557083007454
+metabolic,3,0.2943456119219196,"cholesterol,gluc,metabolic_load",0.12767278122084244
+behavioral,3,0.03475799870629994,"smoke,alco,active",0.015076325872596745
+demographic,1,0.01805404237162842,gender,0.007830963698810565
